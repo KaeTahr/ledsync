@@ -31,7 +31,7 @@ measured. Linux (X11) capture doesn't use Direct3D; its usage hasn't been measur
    ```
    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
    ```
-   This copies ledsync to `%LOCALAPPDATA%\ledsync` and adds two Desktop shortcuts:
+   This copies ledsync to `%USERPROFILE%\LED Sync` and adds two Desktop shortcuts:
    - **LED Sync** starts ledsync in a minimized window, doing what the settings say.
      **Close that window to stop it and turn the LEDs off.**
    - **LED Sync settings** opens the settings file in Notepad.
@@ -109,7 +109,7 @@ anything else, run `ledsync off`.
 
 1. **Get the code there:** copy this folder (USB stick or cloud drive), or push the git repo
    somewhere and clone it. The settings file isn't in git, so copy it separately to keep
-   your settings. On Windows it's `%LOCALAPPDATA%\ledsync\ledsync.toml`.
+   your settings. On Windows it's `%USERPROFILE%\LED Sync\ledsync.toml`.
 2. **Install Rust:** use the official installer from <https://rustup.rs>. You also need a C
    linker (`build-essential` on Debian/Ubuntu, `base-devel` on Arch, `gcc` on Fedora).
    Then run `cargo build --release`. The program is `target/release/ledsync`.

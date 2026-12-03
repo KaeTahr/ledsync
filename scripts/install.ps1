@@ -1,16 +1,21 @@
 # Install ledsync for everyday use on Windows:
-#   - builds the release program and copies it to %LOCALAPPDATA%\ledsync
+#   - builds the release program and copies it to %USERPROFILE%\LED Sync
 #   - puts a config there (never overwrites your edits; upgrades its format instead)
 #   - creates Desktop shortcuts "LED Sync" (starts minimized) and "LED Sync settings"
 #
 # Run from anywhere:  powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 # Re-run it after changing the code to update the installed program.
+#
+# Not in AppData on purpose: when this script runs inside a packaged app (e.g. a terminal
+# inside a desktop app), Windows silently redirects AppData writes to that app's
+# private folder, and shortcuts pointing there break outside it.
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$dest = Join-Path $env:LOCALAPPDATA 'ledsync'
+$dest = Join-Path $env:USERPROFILE 'LED Sync'
 $exe = Join-Path $dest 'ledsync.exe'
 $config = Join-Path $dest 'ledsync.toml'
+$oldConfig = Join-Path $env:LOCALAPPDATA 'ledsync\ledsync.toml'   # earlier install location
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 if (Get-Process ledsync -ErrorAction SilentlyContinue) {
@@ -33,10 +38,13 @@ try {
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item (Join-Path $repo 'target\release\ledsync.exe') $exe -Force
 
-# Config: keep the installed one (your edits); seed it from the repo copy the first time.
+# Config: keep the installed one (your edits); seed it the first time from the earlier
+# install location if there is one, else from the repo copy, else by detecting the strips.
 if (-not (Test-Path $config)) {
     $seed = Join-Path $repo 'ledsync.toml'
-    if (Test-Path $seed) {
+    if (Test-Path $oldConfig) {
+        Copy-Item $oldConfig $config
+    } elseif (Test-Path $seed) {
         Copy-Item $seed $config
     } else {
         Push-Location $dest
