@@ -5,7 +5,8 @@
 
 use crate::color::{power_cap, Rgb, WireMap};
 use crate::error::{Error, Result};
-use crate::protocol::{self, action, DeviceInfo, Seq, MAX_LEDS, REPORT_LEN};
+use crate::protocol::{self, action, DeviceInfo, EffectStyle, Seq, MAX_LEDS, REPORT_LEN};
+use crate::protocol::{BRIGHTNESS_RANGE, EFFECTS};
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
@@ -20,6 +21,8 @@ use windows as backend;
 const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
 /// Pause between 0x86 commands on old firmware, as SyncLight does.
 const SECTION_GAP: Duration = Duration::from_millis(20);
+/// Pause after a setting command (effect, brightness, speed); SyncLight uses 20–80 ms.
+const SETTING_GAP: Duration = Duration::from_millis(60);
 
 /// Raw HID access: write one output report, read one input report.
 trait HidIo {
@@ -115,6 +118,36 @@ impl Strip {
 
     pub fn off(&mut self) -> Result<()> {
         self.fill(Rgb::BLACK)
+    }
+
+    /// Set the controller's brightness level (clamped to 5–255). The controller keeps it.
+    pub fn set_brightness(&mut self, level: u8) -> Result<()> {
+        let level = level.clamp(*BRIGHTNESS_RANGE.start(), *BRIGHTNESS_RANGE.end());
+        self.setting(action::SET_BRIGHTNESS, &[level])
+    }
+
+    /// Start built-in effect `number` (1–7) of `style`; it keeps running after we exit.
+    pub fn set_effect(&mut self, style: EffectStyle, number: u8) -> Result<()> {
+        if !(1..=EFFECTS).contains(&number) {
+            return Err(Error::new(format!("effect number {number} is not 1–{EFFECTS}")));
+        }
+        self.setting(action::SET_LED_EFFECT, &[style.code(), number - 1])
+    }
+
+    /// Speed of animated effects, 0–100.
+    pub fn set_effect_speed(&mut self, speed: u8) -> Result<()> {
+        self.setting(action::SET_EFFECT_SPEED, &[speed.min(100)])
+    }
+
+    /// Send a setting command. Like SyncLight, don't require a reply; just pause so the
+    /// controller can apply it before the next command.
+    fn setting(&mut self, act: u8, payload: &[u8]) -> Result<()> {
+        self.drain();
+        let seq = self.seq.next_id();
+        self.send(&protocol::command(seq, act, payload))?;
+        std::thread::sleep(SETTING_GAP);
+        self.drain();
+        Ok(())
     }
 
     /// Discard pending input reports so the device's queue never fills up.

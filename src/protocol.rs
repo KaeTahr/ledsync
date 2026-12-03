@@ -12,12 +12,42 @@ pub const REPORT_LEN: usize = CHUNK + 1;
 pub const MAX_LEDS: usize = 255;
 
 /// Command codes this program is allowed to send. Deliberately excludes 0x81
-/// (writeDeviceInfo) and 0x95 (setLampsAmount): those change persistent settings.
+/// (writeDeviceInfo) and 0x95 (setLampsAmount): those change the strip's configuration.
+/// SET_BRIGHTNESS changes a level the controller keeps (and reports in its info reply),
+/// but it's harmless and reversible: sending it again sets it back.
 pub mod action {
     pub const SYNC_SCREEN: u8 = 0x80;
     pub const READ_INFO: u8 = 0x82;
+    pub const SET_LED_EFFECT: u8 = 0x85;
     pub const SET_SECTION: u8 = 0x86;
+    pub const SET_BRIGHTNESS: u8 = 0x87;
+    pub const SET_EFFECT_SPEED: u8 = 0x8A;
     pub const SET_OPEN_URL: u8 = 0x93;
+}
+
+/// Brightness levels the controller accepts (SyncLight never goes below 5).
+pub const BRIGHTNESS_RANGE: std::ops::RangeInclusive<u8> = 5..=255;
+/// Built-in effects per style, numbered 0..EFFECTS on the wire.
+pub const EFFECTS: u8 = 7;
+
+/// The controller's two families of built-in effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EffectStyle {
+    /// Animated colour effects (SyncLight's "dynamic" buttons).
+    Animated,
+    /// Effects driven by the controller's microphone (SyncLight's "controller rhythm").
+    Music,
+}
+
+impl EffectStyle {
+    /// Effect type byte sent with SET_LED_EFFECT.
+    pub fn code(self) -> u8 {
+        match self {
+            EffectStyle::Animated => 2,
+            EffectStyle::Music => 3,
+        }
+    }
 }
 
 /// Paint LEDs `first..=last` (1-based) one colour.
@@ -121,6 +151,9 @@ pub struct DeviceInfo {
     pub display_size: u8,
     pub led_count: u8,
     pub uuid: String,
+    /// Stored SET_BRIGHTNESS level. Inferred from matching SyncLight's saved sliders
+    /// (0.5 → 127, 0.45 → 114); confirmed by the hardware probe.
+    pub brightness: u8,
     pub version: (u8, u8, u8),
 }
 
@@ -134,8 +167,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Parse a READ_INFO reply. Offsets come from SyncLight; byte 4 is not checked
-/// because whether the device echoes the action there is unverified.
+/// Parse a READ_INFO reply (offsets from SyncLight, checked on firmware 1.9.4).
 pub fn parse_info(reply: &[u8]) -> Option<DeviceInfo> {
     if reply.len() < 24 || &reply[0..2] != b"RB" {
         return None;
@@ -145,6 +177,7 @@ pub fn parse_info(reply: &[u8]) -> Option<DeviceInfo> {
         display_size: reply[8],
         led_count: reply[11],
         uuid: hex(&reply[12..20]),
+        brightness: reply[20],
         version: (reply[21], reply[22], reply[23]),
     })
 }
@@ -206,19 +239,24 @@ mod tests {
 
     #[test]
     fn parse_info_reply() {
-        let mut r = vec![0u8; 64];
-        r[..2].copy_from_slice(b"RB");
-        r[5..8].copy_from_slice(&[0x00, 0x05, 0x01]);
-        r[8] = 24;
-        r[11] = 54;
-        r[12..20].copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]);
-        r[21..24].copy_from_slice(&[1, 0, 5]);
+        // Real reply from one of the strips (firmware 1.9.4), padded like the HID report.
+        let mut r = vec![
+            0x52, 0x42, 0x19, 0x02, 0x82, 0x00, 0x05, 0x01, 0x18, 0x01, 0x00, 0x36, 0x01, 0x23,
+            0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x72, 0x01, 0x09, 0x04,
+        ];
+        r.resize(64, 0);
         let i = parse_info(&r).unwrap();
         assert_eq!(
-            (i.id.as_str(), i.uuid.as_str(), i.led_count),
-            ("000501", "0123456789abcdef", 54)
+            (i.id.as_str(), i.uuid.as_str(), i.led_count, i.display_size),
+            ("000501", "0123456789abcdef", 54, 24)
         );
+        assert_eq!((i.brightness, i.version), (0x72, (1, 9, 4)));
         assert!(i.supports_sync_frame());
         assert!(parse_info(&r[..10]).is_none());
+    }
+
+    #[test]
+    fn effect_style_codes() {
+        assert_eq!((EffectStyle::Animated.code(), EffectStyle::Music.code()), (2, 3));
     }
 }
