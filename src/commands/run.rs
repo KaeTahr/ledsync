@@ -36,21 +36,15 @@ struct Synced {
     last_send: Instant,
     capture_errors: Backoff,
     strip_errors: Backoff,
+    /// Monitor size the zones were computed for.
+    size: (u32, u32),
 }
 
 impl Synced {
     fn new(target: Configured, smoothing: f32) -> Result<Self> {
-        let layout = target.cfg.layout();
-        let mut capture = capture::open(&target.cfg.display)?;
-        let (w, h) = capture.size();
-        capture.set_regions(layout.zones(w, h), layout.bands(w, h));
-        let n = layout.led_count() as usize;
-        println!(
-            "strip {} ← monitor {} ({w}x{h}, {n} LEDs)",
-            target.cfg.name(),
-            target.cfg.display
-        );
-        Ok(Synced {
+        let capture = capture::open(&target.cfg.display)?;
+        let n = target.cfg.layout().led_count() as usize;
+        let mut s = Synced {
             target,
             capture,
             smoother: Smoother::new(smoothing, n),
@@ -60,7 +54,20 @@ impl Synced {
             last_send: Instant::now(),
             capture_errors: Backoff(Instant::now()),
             strip_errors: Backoff(Instant::now()),
-        })
+            size: (0, 0),
+        };
+        s.fit_to_monitor();
+        Ok(s)
+    }
+
+    /// (Re)compute the LED zones for the monitor's current size.
+    fn fit_to_monitor(&mut self) {
+        let layout = self.target.cfg.layout();
+        let (w, h) = self.capture.size();
+        self.capture.set_regions(layout.zones(w, h), layout.bands(w, h));
+        self.size = (w, h);
+        let (name, display) = (self.target.cfg.name(), &self.target.cfg.display);
+        println!("strip {name} ← monitor {display} ({w}x{h}, {} LEDs)", layout.led_count());
     }
 
     fn tick(&mut self, filter: &ScreenFilter) {
@@ -69,6 +76,9 @@ impl Synced {
                 eprintln!("capture ({}): {e}", self.target.cfg.display);
                 self.capture_errors.wait();
             }
+        }
+        if self.capture.size() != self.size {
+            self.fit_to_monitor(); // resolution changed mid-run
         }
         self.smoother.apply(&self.sampled, &mut self.leds);
         self.leds.iter_mut().for_each(|c| *c = filter.apply(*c));
