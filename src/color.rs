@@ -68,6 +68,39 @@ impl Smoother {
     }
 }
 
+/// Named colours for `mode = "preset"`, at full strength (brightness and the power cap
+/// are applied later, on the strip).
+pub const PRESETS: &[(&str, Rgb)] = &[
+    ("red", Rgb::new(255, 0, 0)),
+    ("orange", Rgb::new(255, 100, 0)),
+    ("yellow", Rgb::new(255, 190, 0)),
+    ("green", Rgb::new(0, 255, 0)),
+    ("cyan", Rgb::new(0, 255, 255)),
+    ("blue", Rgb::new(0, 0, 255)),
+    ("purple", Rgb::new(150, 0, 255)),
+    ("pink", Rgb::new(255, 40, 120)),
+    ("white", Rgb::new(255, 255, 255)),
+];
+
+/// Warm lights for `mode = "warm"`: red + green only, never blue (blue is what shows up as
+/// cold or pinkish patches), so every LED gives the same even warm glow. "soft" was picked
+/// on the real strips; it keeps its hue when dimmed.
+pub const WARM: &[(&str, Rgb)] = &[
+    ("yellow", Rgb::new(255, 180, 0)),
+    ("soft", Rgb::new(255, 150, 0)),
+    ("amber", Rgb::new(255, 110, 0)),
+];
+
+/// Find `name` (case-insensitive) in one of the tables above.
+pub fn lookup(table: &[(&str, Rgb)], name: &str) -> Option<Rgb> {
+    table.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|&(_, c)| c)
+}
+
+/// The names in a table, for error messages: "red, orange, …".
+pub fn names(table: &[(&str, Rgb)]) -> String {
+    table.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
+}
+
 /// Scale a colour down so r+g+b ≤ 255 — keeps the USB-powered strip within its power budget.
 pub fn power_cap(c: Rgb) -> Rgb {
     let sum: u32 = c.channels().iter().map(|&v| v as u32).sum();
@@ -186,6 +219,19 @@ mod tests {
         assert_eq!(WireMap::default().apply(Rgb::new(1, 2, 3)), Rgb::new(1, 2, 3));
         assert!(WireMap::parse("RRB").is_err());
         assert!(WireMap::parse("RGBX").is_err());
+    }
+
+    #[test]
+    fn warm_lights_have_no_blue() {
+        assert!(WARM.iter().all(|(_, c)| c.b == 0));
+    }
+
+    #[test]
+    fn lookup_is_case_insensitive() {
+        assert_eq!(lookup(WARM, "Soft"), Some(Rgb::new(255, 150, 0)));
+        assert_eq!(lookup(PRESETS, "RED"), Some(Rgb::new(255, 0, 0)));
+        assert_eq!(lookup(PRESETS, "beige"), None);
+        assert_eq!(names(WARM), "yellow, soft, amber");
     }
 
     #[test]
