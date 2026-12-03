@@ -1,12 +1,18 @@
 # ledsync
 
-Lightweight screen sync for **Robobloq SyncLight** monitor LED strips (USB `1A86:FE07`).
-It replaces the SyncLight app with one small native program that runs on Linux (X11) and Windows.
+A small native replacement for the **Robobloq SyncLight** app, for its monitor LED strips
+(USB `1A86:FE07`). It runs on Windows and Linux (X11) and does what SyncLight's control
+panel does:
 
-It reads only the edges of the screen and sends each LED the colour of the screen area
-next to it. The protocol was taken from SyncLight's own code; see [PROTOCOL.md](PROTOCOL.md).
+- **sync**: the LEDs follow the edges of the screen
+- **effect**: the strip's built-in animated or music effects
+- **preset**: a named colour, or **color**, your own RGB colour
+- **warm**: an even, warm yellowish light
+- **brightness** for all of them
 
-| Measured on Windows, 2 strips | SyncLight | ledsync |
+The protocol was taken from SyncLight's own code; see [PROTOCOL.md](PROTOCOL.md).
+
+| Measured on Windows, 2 strips | SyncLight | ledsync (sync mode) |
 |---|---|---|
 | CPU (6-core desktop CPU) | ~4 % | ~1.3 % |
 | RAM | ~400 MB (5 processes) | ~58 MB (1 process) |
@@ -17,62 +23,90 @@ played, each over a few seconds. The process starts 25 threads, so most of its R
 probably the Direct3D/GPU driver used for Windows screen capture. That's an inference, not
 measured. Linux (X11) capture doesn't use Direct3D; its usage hasn't been measured yet.
 
-## Commands
+## Everyday use on Windows
 
-```
-ledsync list                 strips (uuid, LED count, firmware) and monitors
-ledsync init [FILE]          write a starter config (default ledsync.toml)
-ledsync fill R G B [N|all]   one colour on strip N or all strips
-ledsync off                  all strips off
-ledsync test [FILE]          edge pattern: left red, top green, right blue, LED #1 white
-ledsync stress [FILE]        10 s rainbow at full frame rate (checks the strips keep up)
-ledsync run [FILE]           screen sync (the default)
+1. Quit SyncLight and turn off its start-with-Windows option. Two programs can't drive the
+   strips at once.
+2. Install, from the project folder:
+   ```
+   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+   ```
+   This copies ledsync to `%LOCALAPPDATA%\ledsync` and adds two Desktop shortcuts:
+   - **LED Sync** starts ledsync in a minimized window, doing what the settings say.
+     **Close that window to stop it and turn the LEDs off.**
+   - **LED Sync settings** opens the settings file in Notepad.
+3. **To change what the strips do:** close the LED Sync window, edit and save the settings,
+   then start LED Sync again. Settings are read once, at start.
 
---secs N                     stop `test` / `run` after N seconds instead of Ctrl+C
-```
+Only one ledsync can run at a time. Starting a second one shows "already running". If the
+settings file has a mistake, the LED Sync window stays open and names the setting.
 
-SyncLight must be closed while ledsync runs, because both programs would drive the strips.
-Disable SyncLight's start-with-Windows option if you use ledsync instead.
+Re-run the install script after changing the code. It never overwrites your settings.
 
-**The strips hold their last colour when nothing is driving them.** `run`, `test` and
-`stress` turn them off when they end normally: Ctrl+C, `--secs`, and on Linux also logout,
-shutdown and closing the terminal (SIGTERM/SIGHUP). If the process is killed any other
-way, for example by closing the console window on Windows, run `ledsync off`.
+## Settings (`ledsync.toml`)
 
-## Configuration (`ledsync.toml`)
-
-`ledsync init` writes this for the connected strips. Strips are matched by UUID, which stays
-the same across reboots and operating systems.
+The file explains every setting in comments. The main ones:
 
 ```toml
-fps = 30                 # updates per second (1–60)
-saturation_boost = true  # SyncLight's "synchronization saturation" (saturation × 3)
-black_threshold = 20     # colours this dark are sent as off
-smoothing = 0.0          # 0 = instant … 0.95 = slow fades
+mode = "warm"             # "sync", "effect", "preset", "color", "warm" or "off"
+brightness = 50           # percent, 1–100, all modes
+preset = "orange"         # red orange yellow green cyan blue purple pink white
+color = [255, 120, 0]     # [red, green, blue], each 0–255
+warm = "soft"             # "yellow", "soft" or "amber"
 
-[[strip]]
-uuid = "fedcba9876543210"
-display = '\\.\DISPLAY1' # monitor name from `ledsync list` (Linux: e.g. "DP-1"), index, or "primary"
-left = 14                # LEDs per edge; the strip starts bottom-left and runs clockwise
-top = 26
-right = 14
-bottom = 0
-reverse = false          # strip runs anticlockwise instead
-wire_map = "RGB"         # LED colour order
-depth = 0.1              # how far into the screen each LED samples (10 %)
+[effect]
+style = "animated"        # or "music" (reacts to sound via the strip's microphone)
+number = 1                # 1–7, the same order as SyncLight's effect buttons
+speed = 50                # 0 = slow … 100 = fast
 ```
+
+Keys that belong at the top must come **before** `[effect]`. A key placed after a
+`[section]` belongs to that section, and ledsync reports it as an error.
+
+**Warm light** mixes only red and green. Blue is what shows up as cold or pinkish patches,
+and every LED gets the same value, so the strip reads as one even glow. "soft" was chosen
+on the real strips and keeps its hue when dimmed. "yellow" is lighter, "amber" more orange.
+
+**Brightness** is set on the strip controller, which keeps the level. It applies to
+everything sent after it, effects included.
 
 Every colour sent is power-capped (r+g+b ≤ 255 per LED), as SyncLight does, so the
 USB-powered strips stay within their power budget. This cap can't be turned off.
 
+`ledsync init` writes the file for the connected strips. Strips are matched by UUID, which
+stays the same across reboots and operating systems. `ledsync init FILE --upgrade` rewrites an
+older file in the current format, keeping all values (the old file is saved as `.bak`).
+
+## Commands
+
+```
+ledsync start [FILE]         do what `mode` says (the default; used by the shortcut)
+ledsync run [FILE]           screen sync, whatever the mode
+ledsync list                 strips (uuid, LED count, firmware, brightness) and monitors
+ledsync init [FILE]          write a settings file for the connected strips
+ledsync init FILE --upgrade  rewrite an older settings file in the current format
+ledsync fill R G B [N|all]   one colour on strip N or all strips
+ledsync off                  all strips off
+ledsync test [FILE]          edge pattern: left red, top green, right blue, LED #1 white
+ledsync stress [FILE]        10 s rainbow at full frame rate (checks the strips keep up)
+
+--secs N                     stop `start` / `run` / `test` after N seconds
+--pause-on-error             on an error, wait for Enter before closing (for shortcuts)
+```
+
+**The strips hold their last state when nothing drives them** (colours, and effects keep
+running). ledsync turns them off when it stops normally: closing its window, Ctrl+C or
+`--secs`, and on Linux also SIGTERM/SIGHUP (logout, closing the terminal). After
+anything else, run `ledsync off`.
+
 ## Linux setup
 
 1. **Get the code there:** copy this folder (USB stick or cloud drive), or push the git repo
-   somewhere and clone it. `ledsync.toml` is not in git, so copy it separately if you want
-   to keep your tuned settings.
+   somewhere and clone it. The settings file isn't in git, so copy it separately to keep
+   your settings. On Windows it's `%LOCALAPPDATA%\ledsync\ledsync.toml`.
 2. **Install Rust:** use the official installer from <https://rustup.rs>. You also need a C
    linker (`build-essential` on Debian/Ubuntu, `base-devel` on Arch, `gcc` on Fedora).
-   Then `cargo build --release`. The program is `target/release/ledsync`.
+   Then run `cargo build --release`. The program is `target/release/ledsync`.
 3. **Allow access to the strips without root.** Create `/etc/udev/rules.d/70-ledsync.rules`
    containing:
    ```
@@ -81,26 +115,33 @@ USB-powered strips stay within their power budget. This cap can't be turned off.
    then run `sudo udevadm control --reload && sudo udevadm trigger`, and unplug and replug
    the strips. The file name must sort before `73-…` for `uaccess` to apply.
 4. **Configure:** run `ledsync list` to get the RandR monitor names (e.g. `DP-1`,
-   `HDMI-0`). Use your Windows `ledsync.toml` and change only each strip's `display`, or run
+   `HDMI-0`). Use your Windows settings file and change only each strip's `display`, or run
    `ledsync init`. Then check the layout with `ledsync test`.
-5. **Start on login (optional)** with a `~/.config/autostart/ledsync.desktop` entry:
+5. **Launcher / start on login (optional):** add a `.desktop` file in
+   `~/.local/share/applications/` (launcher) or `~/.config/autostart/` (login):
    ```
    [Desktop Entry]
    Type=Application
-   Name=ledsync
-   Exec=/path/to/ledsync run /path/to/ledsync.toml
+   Name=LED Sync
+   Exec=/path/to/ledsync start /path/to/ledsync.toml
+   Terminal=true
    ```
+   With `Terminal=true`, closing that terminal stops ledsync and turns the LEDs off.
 
 Capture uses X11 MIT-SHM shared memory and reads only the edge bands. On Wayland sessions it
 only sees XWayland windows, so use an X11 session.
 
 ## Status
 
-Tested on hardware (Windows 11, 2 strips, firmware 1.9.4): `list`, `fill`, `off`, `init`,
-`stress`, `test` and `run`.
+Tested on hardware (Windows 11, 2 strips, firmware 1.9.4):
+- `list`, `fill`, `off`, `init`, `stress`, `test` and `run`;
+- controller brightness, animated effects with speed, music effects, warm light;
+- closing the minimized window turns the LEDs off;
+- a second instance is refused.
 
 Not yet exercised:
 - all Linux code (type-checked and linted only);
+- Windows sign-out, shutdown or sleep while ledsync runs (the LEDs may keep their last state);
 - reconnecting after a strip is unplugged during `run`;
 - the old-firmware (≤ 1.0.2) path;
 - `smoothing` above 0;
@@ -110,8 +151,10 @@ Not yet exercised:
 
 ```
 .\gate.ps1     # fmt check, clippy (Windows + Linux target), tests — run before every commit
+cargo run --example hw_probe -- info   # send single controller commands (see its source)
 ```
 
-Layout: `protocol` (bytes on the wire), `color` (filters and power cap), `layout` (LED zones),
-`config`, `device` (strip I/O: Windows hidapi / Linux hidraw), `capture` (DXGI / X11),
-`session` (strip discovery shared by commands), `commands/` (one file per command).
+Layout: `protocol` (bytes on the wire), `color` (filters, presets, warm, power cap),
+`layout` (LED zones), `config` (+ `config_template.toml`), `device` (strip I/O: Windows
+hidapi / Linux hidraw), `capture` (DXGI / X11), `session` (strip discovery, brightness,
+single instance), `shutdown` (stop requests), `commands/` (one file per command).
