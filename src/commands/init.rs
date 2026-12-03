@@ -1,0 +1,27 @@
+//! `ledsync init` — write a starter config for the connected strips.
+
+use crate::capture;
+use crate::config::{Config, StripConfig};
+use crate::error::Result;
+use crate::layout::default_split;
+use crate::session;
+
+/// Strip i is assigned to monitor i; `ledsync test` shows whether that guess is right.
+pub fn init(path: &str) -> Result<()> {
+    let strips = session::open_all()?;
+    let monitors = capture::monitors()?;
+    let mut config = Config::default();
+    for (i, strip) in strips.iter().enumerate() {
+        let monitor = monitors.get(i).or(monitors.first());
+        let aspect = monitor.map_or(16.0 / 9.0, |m| m.w as f32 / m.h as f32);
+        let display = monitor.map_or_else(|| "primary".to_string(), |m| m.name.clone());
+        let split = default_split(strip.led_count() as u32, aspect);
+        config.strips.push(StripConfig::new(strip.uuid().map(str::to_string), display, split));
+    }
+    config.save_new(path)?;
+    println!(
+        "wrote {path} with {} strip(s). Next: `ledsync test` to check the layout.",
+        config.strips.len()
+    );
+    Ok(())
+}

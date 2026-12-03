@@ -5,8 +5,10 @@
 
 pub mod capture;
 pub mod color;
+pub mod commands;
 pub mod config;
 pub mod device;
 pub mod error;
 pub mod layout;
 pub mod protocol;
+pub mod session;
