@@ -94,7 +94,7 @@ pub fn run(path: &str, limit: Option<Duration>) -> Result<()> {
     let filter = config.screen_filter();
     let mut synced = session::open_configured(&config)?
         .into_iter()
-        .map(|t| Synced::new(t, config.smoothing))
+        .map(|t| Synced::new(t, config.smoothing as f32))
         .collect::<Result<Vec<_>>>()?;
     println!("running at {} fps — Ctrl+C to stop", config.fps);
     let result = frame_loop(config.fps, limit, |_| {

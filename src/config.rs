@@ -21,7 +21,7 @@ pub struct Config {
     pub black_threshold: u8,
     /// 0.0 = instant, up to 0.95 = slow fades.
     #[serde(default)]
-    pub smoothing: f32,
+    pub smoothing: f64,
     #[serde(default, rename = "strip")]
     pub strips: Vec<StripConfig>,
 }
@@ -45,7 +45,7 @@ pub struct StripConfig {
     pub wire_map: String,
     /// How far into the screen each LED looks (0.1 = 10 %).
     #[serde(default = "defaults::depth")]
-    pub depth: f32,
+    pub depth: f64,
 }
 
 mod defaults {
@@ -64,7 +64,7 @@ mod defaults {
     pub fn wire_map() -> String {
         "RGB".into()
     }
-    pub fn depth() -> f32 {
+    pub fn depth() -> f64 {
         0.1
     }
 }
@@ -129,7 +129,7 @@ impl StripConfig {
             right: self.right,
             bottom: self.bottom,
             reverse: self.reverse,
-            depth: self.depth,
+            depth: self.depth as f32,
         }
     }
 
