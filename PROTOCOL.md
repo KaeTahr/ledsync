@@ -1,7 +1,15 @@
 # Robobloq SyncLight LED strip — USB protocol
 
 Extracted from SyncLight's own code (`resources/app.asar` → `.webpack/main/index.js`,
-webpack modules 5786 / 51545 / 60895 / 72299 / 90337 / 51800). Not yet verified on hardware.
+webpack modules 5786 / 51545 / 60895 / 72299 / 90337 / 51800).
+
+**Verified on hardware** (2 strips, firmware 1.9.4, 54 LEDs, Windows 11):
+- the readDeviceInfo reply layout below, including the action echoed at byte 4
+  (example: `52 42 19 02 82 00 05 01 18 01 00 36 fe dc ba 98 76 54 32 10 7f 01 09 04`);
+- "SC" frames with 54 single-LED groups at 30 fps on both strips at once (298/300 frames in 10 s);
+- the strip **holds the last frame** after the sender stops or exits.
+
+Not exercised: the 0x86 path for firmware ≤ 1.0.2.
 
 ## Device
 

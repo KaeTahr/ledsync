@@ -12,8 +12,10 @@ next to it. The protocol was taken from SyncLight's own code; see [PROTOCOL.md](
 | RAM | ~400 MB (5 processes) | ~58 MB (1 process) |
 | Install size | 249 MB (Electron) | 0.6 MB |
 
-On Windows most of the RAM is the Direct3D/GPU driver used for screen capture. The X11
-backend doesn't use it.
+Rough comparison only: SyncLight was sampled while a game was running, ledsync while a video
+played, each over a few seconds. The process starts 25 threads, so most of its RAM is
+probably the Direct3D/GPU driver used for Windows screen capture. That's an inference, not
+measured. Linux (X11) capture doesn't use Direct3D; its usage hasn't been measured yet.
 
 ## Commands
 
@@ -30,6 +32,12 @@ ledsync run [FILE]           screen sync (the default)
 ```
 
 SyncLight must be closed while ledsync runs, because both programs would drive the strips.
+Disable SyncLight's start-with-Windows option if you use ledsync instead.
+
+**The strips hold their last colour when nothing is driving them.** `run`, `test` and
+`stress` turn them off when they end normally: Ctrl+C, `--secs`, and on Linux also logout,
+shutdown and closing the terminal (SIGTERM/SIGHUP). If the process is killed any other
+way, for example by closing the console window on Windows, run `ledsync off`.
 
 ## Configuration (`ledsync.toml`)
 
@@ -62,8 +70,9 @@ USB-powered strips stay within their power budget. This cap can't be turned off.
 1. **Get the code there:** copy this folder (USB stick or cloud drive), or push the git repo
    somewhere and clone it. `ledsync.toml` is not in git, so copy it separately if you want
    to keep your tuned settings.
-2. **Install Rust:** use the official installer from <https://rustup.rs>, then
-   `cargo build --release`. The program is `target/release/ledsync`.
+2. **Install Rust:** use the official installer from <https://rustup.rs>. You also need a C
+   linker (`build-essential` on Debian/Ubuntu, `base-devel` on Arch, `gcc` on Fedora).
+   Then `cargo build --release`. The program is `target/release/ledsync`.
 3. **Allow access to the strips without root.** Create `/etc/udev/rules.d/70-ledsync.rules`
    containing:
    ```
@@ -84,6 +93,18 @@ USB-powered strips stay within their power budget. This cap can't be turned off.
 
 Capture uses X11 MIT-SHM shared memory and reads only the edge bands. On Wayland sessions it
 only sees XWayland windows, so use an X11 session.
+
+## Status
+
+Tested on hardware (Windows 11, 2 strips, firmware 1.9.4): `list`, `fill`, `off`, `init`,
+`stress`, `test` and `run`.
+
+Not yet exercised:
+- all Linux code (type-checked and linted only);
+- reconnecting after a strip is unplugged during `run`;
+- the old-firmware (≤ 1.0.2) path;
+- `smoothing` above 0;
+- cleanup on SIGTERM/SIGHUP.
 
 ## Development
 
