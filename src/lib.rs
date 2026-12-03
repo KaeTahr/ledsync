@@ -1,0 +1,6 @@
+//! ledsync — screen sync for Robobloq SyncLight LED strips.
+//!
+//! Data flow for `run`: capture (screen edges) → layout zones → colour filter →
+//! device (power cap, wire order, USB HID).
+
+pub mod error;
