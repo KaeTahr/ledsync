@@ -8,7 +8,7 @@ mod stress;
 mod test;
 
 pub use fill::{fill, off};
-pub use init::init;
+pub use init::{init, upgrade};
 pub use list::list;
 pub use run::run;
 pub use stress::stress;

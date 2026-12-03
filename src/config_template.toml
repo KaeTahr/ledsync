@@ -1,0 +1,54 @@
+# ledsync settings. Changes apply the next time ledsync starts:
+# close the "LED Sync" window, edit and save this file, then start "LED Sync" again.
+
+# What the strips do:
+#   "sync"    follow the screen
+#   "effect"  a built-in animation or music effect (see [effect] below)
+#   "preset"  a named colour (see preset)
+#   "color"   your own colour (see color)
+#   "warm"    warm light (see warm)
+#   "off"     lights off
+mode = {mode}
+
+# Brightness in percent, 1 to 100. Used by every mode.
+brightness = {brightness}
+
+# Colour for mode = "preset": red, orange, yellow, green, cyan, blue, purple, pink, white
+preset = {preset}
+
+# Colour for mode = "color": [red, green, blue], each 0 to 255.
+color = {color}
+
+# Warm light for mode = "warm": "yellow", "soft" or "amber" (more orange).
+warm = {warm}
+
+# --- Screen sync settings (mode = "sync") ---
+
+# Updates per second, 1 to 60.
+fps = {fps}
+
+# Stronger colours, like SyncLight's "synchronization saturation".
+saturation_boost = {saturation_boost}
+
+# Screen colours this dark (0 to 255) turn the LEDs off.
+black_threshold = {black_threshold}
+
+# Fading between colours: 0 = instant, up to 0.95 = slow.
+smoothing = {smoothing}
+
+# --- Built-in effects (mode = "effect") ---
+[effect]
+
+# "animated", or "music" (reacts to sound through the strip's microphone).
+style = {effect_style}
+
+# Which effect, 1 to 7, in the same order as SyncLight's effect buttons.
+number = {effect_number}
+
+# Speed of animated effects: 0 = slow, 100 = fast.
+speed = {effect_speed}
+
+# --- LED strips ---
+# One section per strip, written by `ledsync init`. You normally don't need to edit these.
+#   display: monitor name from `ledsync list`    left/top/right/bottom: LEDs per edge
+#   reverse: the strip runs anticlockwise        depth: how far into the screen each LED looks

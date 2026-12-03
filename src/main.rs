@@ -7,6 +7,7 @@ const USAGE: &str = "ledsync — screen sync for Robobloq SyncLight LED strips
 usage:
   ledsync list                 strips and monitors
   ledsync init [FILE]          write a starter config (default ledsync.toml)
+  ledsync init [FILE] --upgrade  rewrite an existing config in the current format
   ledsync fill R G B [N|all]   set strip N (from `list`) or all strips to one colour
   ledsync off                  turn all strips off
   ledsync test [FILE]          edge pattern: left red, top green, right blue, LED #1 white
@@ -17,25 +18,27 @@ options:
   --secs N                     stop `test` / `run` after N seconds (default: Ctrl+C)
 ";
 
-/// Command-line arguments: positionals plus the one option, `--secs N`.
+/// Command-line arguments: positionals plus the options.
 struct Args {
     positional: Vec<String>,
     limit: Option<Duration>,
+    upgrade: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut positional = Vec::new();
-    let mut limit = None;
+    let mut args = Args { positional: Vec::new(), limit: None, upgrade: false };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
-        if a == "--secs" {
-            let n: u64 = it.next().and_then(|v| v.parse().ok()).ok_or("--secs needs a number")?;
-            limit = Some(Duration::from_secs(n));
-        } else {
-            positional.push(a);
+        match a.as_str() {
+            "--secs" => {
+                let n = it.next().and_then(|v| v.parse().ok()).ok_or("--secs needs a number")?;
+                args.limit = Some(Duration::from_secs(n));
+            }
+            "--upgrade" => args.upgrade = true,
+            _ => args.positional.push(a),
         }
     }
-    Ok(Args { positional, limit })
+    Ok(args)
 }
 
 fn main() {
@@ -47,6 +50,7 @@ fn main() {
     let file = || pos.get(1).map_or(DEFAULT_PATH, String::as_str);
     let result = match pos.first().map_or("run", String::as_str) {
         "list" => commands::list(),
+        "init" if args.upgrade => commands::upgrade(file()),
         "init" => commands::init(file()),
         "fill" => commands::fill(&pos[1..]),
         "off" => commands::off(),

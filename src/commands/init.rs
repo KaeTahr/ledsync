@@ -1,8 +1,9 @@
-//! `ledsync init` — write a starter config for the connected strips.
+//! `ledsync init` — write a commented config for the connected strips, or with
+//! `--upgrade` rewrite an existing config in the current commented format.
 
 use crate::capture;
 use crate::config::{Config, StripConfig};
-use crate::error::Result;
+use crate::error::{Context, Result};
 use crate::layout::default_split;
 use crate::session;
 
@@ -18,10 +19,21 @@ pub fn init(path: &str) -> Result<()> {
         let split = default_split(strip.led_count() as u32, aspect);
         config.strips.push(StripConfig::new(strip.uuid().map(str::to_string), display, split));
     }
-    config.save_new(path)?;
+    config.save(path, false)?;
     println!(
         "wrote {path} with {} strip(s). Next: `ledsync test` to check the layout.",
         config.strips.len()
     );
+    Ok(())
+}
+
+/// Rewrite `path` in the current commented format, keeping every setting and strip.
+/// Works without the strips connected. The old file is kept as `<path>.bak`.
+pub fn upgrade(path: &str) -> Result<()> {
+    let config = Config::load(path)?;
+    let backup = format!("{path}.bak");
+    std::fs::copy(path, &backup).context(format!("backing up to {backup}"))?;
+    config.save(path, true)?;
+    println!("upgraded {path} (old version saved as {backup})");
     Ok(())
 }
