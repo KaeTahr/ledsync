@@ -21,7 +21,10 @@ if (Get-Process ledsync -ErrorAction SilentlyContinue) {
 Write-Host 'Building...'
 Push-Location $repo
 try {
+    # cargo writes warnings to stderr; don't let 'Stop' turn them into failures.
+    $ErrorActionPreference = 'Continue'
     cargo build --release --quiet 2>&1 | ForEach-Object { "$_" }
+    $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 } finally {
     Pop-Location

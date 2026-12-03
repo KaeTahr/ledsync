@@ -13,8 +13,8 @@ pub fn list() -> Result<()> {
                     Some(info) => {
                         let (a, b, c) = info.version;
                         println!(
-                            "  [{i}] uuid {}  {} LEDs  firmware {a}.{b}.{c}  {}\"",
-                            info.uuid, info.led_count, info.display_size
+                            "  [{i}] uuid {}  {} LEDs  firmware {a}.{b}.{c}  {}\"  brightness {}/255",
+                            info.uuid, info.led_count, info.display_size, info.brightness
                         );
                     }
                     None => println!("  [{i}] no usable info reply"),

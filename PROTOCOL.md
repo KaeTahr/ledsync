@@ -55,8 +55,9 @@ N-1 checksum
 
 | Action          | Code | Payload                         |
 |-----------------|------|---------------------------------|
-ledsync only sends 0x80, 0x82, 0x86 and 0x93. 0x81 and 0x95 write persistent settings
-to the controller and are never sent.
+ledsync only sends 0x80, 0x82, 0x85, 0x86, 0x87, 0x8A and 0x93. 0x87 changes a level the
+controller keeps, but sending it again sets it back. 0x81 and 0x95 write the strip's
+configuration and are never sent.
 
 | setSyncScreen*  | 0x80 | (uses "SC" header, see below)   |
 | writeDeviceInfo | 0x81 | u16BE, u8, u8, 0x01, u16BE      |

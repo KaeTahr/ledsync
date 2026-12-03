@@ -369,6 +369,13 @@ mod tests {
     }
 
     #[test]
+    fn template_lists_every_colour_name() {
+        for (name, _) in PRESETS.iter().chain(WARM) {
+            assert!(TEMPLATE.contains(name), "template doesn't mention {name}");
+        }
+    }
+
+    #[test]
     fn bad_wire_map_is_reported() {
         let err = Config::parse(&format!("{STRIP}wire_map = \"XYZ\"\n")).unwrap_err();
         assert!(err.to_string().contains("XYZ"), "{err}");
