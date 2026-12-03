@@ -83,29 +83,14 @@ mod tests {
     fn average_of_solid_area() {
         // 4×2 image of B=10 G=20 R=30
         let buf: Vec<u8> = [10u8, 20, 30, 0].repeat(8);
-        let c = average_bgrx(
-            &buf,
-            16,
-            Rect {
-                x: 1,
-                y: 0,
-                w: 3,
-                h: 2,
-            },
-        );
+        let c = average_bgrx(&buf, 16, Rect { x: 1, y: 0, w: 3, h: 2 });
         assert_eq!(c, Rgb::new(30, 20, 10));
     }
 
     #[test]
     fn find_monitor_by_name_index_or_primary() {
-        let m = |name: &str, primary| Monitor {
-            name: name.into(),
-            x: 0,
-            y: 0,
-            w: 1,
-            h: 1,
-            primary,
-        };
+        let m =
+            |name: &str, primary| Monitor { name: name.into(), x: 0, y: 0, w: 1, h: 1, primary };
         let list = vec![m("DP-1", false), m("HDMI-0", true)];
         assert_eq!(find_monitor(&list, "primary").unwrap().name, "HDMI-0");
         assert_eq!(find_monitor(&list, "0").unwrap().name, "DP-1");

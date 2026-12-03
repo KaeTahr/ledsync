@@ -51,9 +51,6 @@ mod tests {
     #[test]
     fn context_prefixes_message() {
         let r: std::result::Result<(), &str> = Err("boom");
-        assert_eq!(
-            r.context("opening").unwrap_err().to_string(),
-            "opening: boom"
-        );
+        assert_eq!(r.context("opening").unwrap_err().to_string(), "opening: boom");
     }
 }

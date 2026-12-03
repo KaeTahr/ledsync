@@ -53,10 +53,7 @@ pub struct Smoother {
 
 impl Smoother {
     pub fn new(factor: f32, leds: usize) -> Self {
-        Smoother {
-            factor: factor.clamp(0.0, 0.95),
-            state: vec![[0.0; 3]; leds],
-        }
+        Smoother { factor: factor.clamp(0.0, 0.95), state: vec![[0.0; 3]; leds] }
     }
 
     pub fn apply(&mut self, input: &[Rgb], out: &mut Vec<Rgb>) {
@@ -66,11 +63,7 @@ impl Smoother {
             for (v, target) in s.iter_mut().zip(c.channels()) {
                 *v = *v * k + target as f32 * (1.0 - k);
             }
-            out.push(Rgb::new(
-                s[0].round() as u8,
-                s[1].round() as u8,
-                s[2].round() as u8,
-            ));
+            out.push(Rgb::new(s[0].round() as u8, s[1].round() as u8, s[2].round() as u8));
         }
     }
 }
@@ -130,11 +123,7 @@ fn scale_saturation(c: Rgb, factor: f32) -> Rgb {
     }
     let l = (max + min) / 2.0;
     let d = max - min;
-    let s = if l > 0.5 {
-        d / (2.0 - max - min)
-    } else {
-        d / (max + min)
-    };
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
     let h = if max == r {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if max == g {
@@ -144,11 +133,7 @@ fn scale_saturation(c: Rgb, factor: f32) -> Rgb {
     } / 6.0;
 
     let s = (s * factor).min(1.0);
-    let q = if l < 0.5 {
-        l * (1.0 + s)
-    } else {
-        l + s - l * s
-    };
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
     let p = 2.0 * l - q;
     let hue_to_rgb = |t: f32| {
         let t = t.rem_euclid(1.0);
@@ -174,10 +159,7 @@ fn scale_saturation(c: Rgb, factor: f32) -> Rgb {
 mod tests {
     use super::*;
 
-    const FILTER: ScreenFilter = ScreenFilter {
-        saturation_boost: true,
-        black_threshold: 20,
-    };
+    const FILTER: ScreenFilter = ScreenFilter { saturation_boost: true, black_threshold: 20 };
 
     #[test]
     fn near_black_becomes_black() {
@@ -201,10 +183,7 @@ mod tests {
     fn wire_map_reorders() {
         let grb = WireMap::parse("grb").unwrap();
         assert_eq!(grb.apply(Rgb::new(1, 2, 3)), Rgb::new(2, 1, 3));
-        assert_eq!(
-            WireMap::default().apply(Rgb::new(1, 2, 3)),
-            Rgb::new(1, 2, 3)
-        );
+        assert_eq!(WireMap::default().apply(Rgb::new(1, 2, 3)), Rgb::new(1, 2, 3));
         assert!(WireMap::parse("RRB").is_err());
         assert!(WireMap::parse("RGBX").is_err());
     }

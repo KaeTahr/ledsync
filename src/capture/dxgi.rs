@@ -51,10 +51,8 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
     let all = outputs()?;
     let list: Vec<Monitor> = all.iter().map(|(_, _, m)| m.clone()).collect();
     let want = find_monitor(&list, display).ok_or(format!("no monitor '{display}'"))?;
-    let (adapter, output, monitor) = all
-        .into_iter()
-        .find(|(_, _, m)| *m == want)
-        .ok_or("monitor disappeared")?;
+    let (adapter, output, monitor) =
+        all.into_iter().find(|(_, _, m)| *m == want).ok_or("monitor disappeared")?;
     let (mut device, mut ctx) = (None, None);
     // SAFETY: out-pointers are valid locals; the adapter outlives the call.
     unsafe {
@@ -122,14 +120,10 @@ impl Dxgi {
             desc.MiscFlags = 0;
             desc.MipLevels = 1;
             desc.ArraySize = 1;
-            self.device
-                .CreateTexture2D(&desc, None, Some(&mut tex))
-                .context("staging texture")?;
+            self.device.CreateTexture2D(&desc, None, Some(&mut tex)).context("staging texture")?;
         }
         self.staging = tex;
-        self.staging
-            .clone()
-            .ok_or_else(|| Error::new("no staging texture"))
+        self.staging.clone().ok_or_else(|| Error::new("no staging texture"))
     }
 
     /// Copy the bands of `frame` to the CPU and average each zone into `out`.
@@ -147,8 +141,7 @@ impl Dxgi {
                     bottom: b.y + b.h,
                     back: 1,
                 };
-                self.ctx
-                    .CopySubresourceRegion(&staging, 0, b.x, b.y, 0, frame, 0, Some(&src));
+                self.ctx.CopySubresourceRegion(&staging, 0, b.x, b.y, 0, frame, 0, Some(&src));
             }
             self.ctx
                 .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))

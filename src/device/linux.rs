@@ -12,16 +12,11 @@ use std::time::Duration;
 
 /// `HID_ID=0003:00001A86:0000FE07` in the hidraw device's uevent file.
 fn is_strip(uevent: &str) -> bool {
-    uevent
-        .lines()
-        .filter_map(|l| l.strip_prefix("HID_ID="))
-        .any(|id| {
-            let parts: Vec<&str> = id.split(':').collect();
-            let hex = |s: &str| u32::from_str_radix(s, 16).ok();
-            parts.len() == 3
-                && hex(parts[1]) == Some(VID.into())
-                && hex(parts[2]) == Some(PID.into())
-        })
+    uevent.lines().filter_map(|l| l.strip_prefix("HID_ID=")).any(|id| {
+        let parts: Vec<&str> = id.split(':').collect();
+        let hex = |s: &str| u32::from_str_radix(s, 16).ok();
+        parts.len() == 3 && hex(parts[1]) == Some(VID.into()) && hex(parts[2]) == Some(PID.into())
+    })
 }
 
 /// USB interface number of a hidraw device (its parent is the USB interface).
@@ -79,11 +74,7 @@ impl HidIo for HidRaw {
     }
 
     fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
-        let mut pfd = libc::pollfd {
-            fd: self.0.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
+        let mut pfd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
         // SAFETY: `pfd` is a valid pollfd for the duration of the call.
         if unsafe { libc::poll(&mut pfd, 1, ms) } <= 0 {
@@ -101,9 +92,7 @@ impl HidIo for HidRaw {
 mod tests {
     #[test]
     fn recognises_strip_uevent() {
-        assert!(super::is_strip(
-            "DRIVER=hid-generic\nHID_ID=0003:00001A86:0000FE07\n"
-        ));
+        assert!(super::is_strip("DRIVER=hid-generic\nHID_ID=0003:00001A86:0000FE07\n"));
         assert!(!super::is_strip("HID_ID=0003:0000046D:0000C232"));
     }
 }

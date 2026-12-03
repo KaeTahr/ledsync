@@ -81,9 +81,7 @@ impl Strip {
 
     /// LED count the strip reports, or the protocol maximum if unknown.
     pub fn led_count(&self) -> usize {
-        self.info
-            .as_ref()
-            .map_or(MAX_LEDS, |i| i.led_count as usize)
+        self.info.as_ref().map_or(MAX_LEDS, |i| i.led_count as usize)
     }
 
     pub fn set_wire_map(&mut self, wire: WireMap) {
@@ -97,16 +95,9 @@ impl Strip {
 
     /// Send one colour per LED, in strip order.
     pub fn send_leds(&mut self, leds: &[Rgb]) -> Result<()> {
-        let out: Vec<Rgb> = leds
-            .iter()
-            .map(|&c| self.wire.apply(power_cap(c)))
-            .collect();
+        let out: Vec<Rgb> = leds.iter().map(|&c| self.wire.apply(power_cap(c))).collect();
         let groups = protocol::groups_from_leds(&out);
-        if self
-            .info
-            .as_ref()
-            .is_none_or(DeviceInfo::supports_sync_frame)
-        {
+        if self.info.as_ref().is_none_or(DeviceInfo::supports_sync_frame) {
             let frame = protocol::sync_frame(self.seq.next_id(), &groups);
             self.send(&frame)?;
         } else {
@@ -143,16 +134,11 @@ impl Strip {
         self.send(&protocol::command(seq, act, payload))?;
         let deadline = Instant::now() + REPLY_TIMEOUT;
         while Instant::now() < deadline {
-            let n = self
-                .io
-                .read_report(&mut self.rx, Duration::from_millis(50))?;
+            let n = self.io.read_report(&mut self.rx, Duration::from_millis(50))?;
             if n >= 4 && &self.rx[..2] == b"RB" && self.rx[3] == seq {
                 return Ok(self.rx[..n].to_vec());
             }
         }
-        Err(Error::new(format!(
-            "{}: no reply to command 0x{act:02x}",
-            self.path
-        )))
+        Err(Error::new(format!("{}: no reply to command 0x{act:02x}", self.path)))
     }
 }

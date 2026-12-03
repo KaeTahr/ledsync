@@ -18,20 +18,12 @@ fn connect() -> Result<(RustConnection, Window)> {
 }
 
 fn list(conn: &RustConnection, root: Window) -> Result<Vec<Monitor>> {
-    let reply = conn
-        .randr_get_monitors(root, true)
-        .context("RandR")?
-        .reply()
-        .context("RandR")?;
+    let reply = conn.randr_get_monitors(root, true).context("RandR")?.reply().context("RandR")?;
     reply
         .monitors
         .into_iter()
         .map(|m| {
-            let name = conn
-                .get_atom_name(m.name)
-                .context("atom")?
-                .reply()
-                .context("atom")?;
+            let name = conn.get_atom_name(m.name).context("atom")?.reply().context("atom")?;
             Ok(Monitor {
                 name: String::from_utf8_lossy(&name.name).into_owned(),
                 x: m.x.into(),
@@ -53,11 +45,7 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
     let (conn, root) = connect()?;
     let monitor =
         find_monitor(&list(&conn, root)?, display).ok_or(format!("no monitor '{display}'"))?;
-    let use_shm = conn
-        .shm_query_version()
-        .ok()
-        .and_then(|c| c.reply().ok())
-        .is_some();
+    let use_shm = conn.shm_query_version().ok().and_then(|c| c.reply().ok()).is_some();
     Ok(Box::new(X11 {
         conn,
         root,
@@ -126,11 +114,7 @@ impl X11 {
                 libc::shmdt(addr);
                 return Err(e);
             }
-            Ok(Segment {
-                seg,
-                addr: addr as *mut u8,
-                len,
-            })
+            Ok(Segment { seg, addr: addr as *mut u8, len })
         }
     }
 
@@ -148,11 +132,8 @@ impl X11 {
                     .reply()
                     .context("shm get image")?;
             } else {
-                let r = self
-                    .conn
-                    .get_image(ImageFormat::Z_PIXMAP, self.root, x, y, w, h, !0);
-                self.fallback
-                    .push(r.context("get image")?.reply().context("get image")?.data);
+                let r = self.conn.get_image(ImageFormat::Z_PIXMAP, self.root, x, y, w, h, !0);
+                self.fallback.push(r.context("get image")?.reply().context("get image")?.data);
             }
         }
         Ok(())
@@ -183,10 +164,8 @@ impl Capture for X11 {
 
     fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
         self.free_segments();
-        self.zone_band = zones
-            .iter()
-            .map(|z| bands.iter().position(|b| b.contains(z)).unwrap_or(0))
-            .collect();
+        self.zone_band =
+            zones.iter().map(|z| bands.iter().position(|b| b.contains(z)).unwrap_or(0)).collect();
         for b in &bands {
             if !self.use_shm {
                 break;
@@ -207,12 +186,7 @@ impl Capture for X11 {
         self.grab_bands()?;
         for ((o, z), &bi) in out.iter_mut().zip(&self.zones).zip(&self.zone_band) {
             let b = self.bands[bi];
-            let local = Rect {
-                x: z.x - b.x,
-                y: z.y - b.y,
-                w: z.w,
-                h: z.h,
-            };
+            let local = Rect { x: z.x - b.x, y: z.y - b.y, w: z.w, h: z.h };
             *o = average_bgrx(self.band_pixels(bi), b.w as usize * 4, local);
         }
         Ok(true)

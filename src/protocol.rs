@@ -109,11 +109,7 @@ pub fn groups_from_leds(leds: &[Rgb]) -> Vec<Group> {
         let idx = (i + 1) as u8;
         match out.last_mut() {
             Some(g) if g.color == color => g.last = idx,
-            _ => out.push(Group {
-                first: idx,
-                last: idx,
-                color,
-            }),
+            _ => out.push(Group { first: idx, last: idx, color }),
         }
     }
     out
@@ -176,11 +172,7 @@ mod tests {
 
     #[test]
     fn sync_frame_layout() {
-        let g = [Group {
-            first: 1,
-            last: 54,
-            color: Rgb::new(10, 20, 30),
-        }];
+        let g = [Group { first: 1, last: 54, color: Rgb::new(10, 20, 30) }];
         let m = sync_frame(5, &g);
         assert_eq!(&m[..11], &[b'S', b'C', 0, 12, 5, 0x80, 1, 10, 20, 30, 54]);
         assert_eq!(m[11], checksum(&m[..11]));

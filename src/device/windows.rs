@@ -39,8 +39,6 @@ impl HidIo for Hid {
     }
 
     fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
-        self.0
-            .read_timeout(buf, timeout.as_millis() as i32)
-            .context("HID read")
+        self.0.read_timeout(buf, timeout.as_millis() as i32).context("HID read")
     }
 }

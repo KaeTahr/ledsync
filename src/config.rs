@@ -84,9 +84,7 @@ impl Default for Config {
 impl Config {
     pub fn load(path: &str) -> Result<Config> {
         if !Path::new(path).exists() {
-            return Err(Error::new(format!(
-                "{path} not found — run `ledsync init` to create it"
-            )));
+            return Err(Error::new(format!("{path} not found — run `ledsync init` to create it")));
         }
         let text = std::fs::read_to_string(path).context(path)?;
         toml::from_str(&text).context(path)
@@ -95,9 +93,7 @@ impl Config {
     /// Write the config, refusing to overwrite an existing file.
     pub fn save_new(&self, path: &str) -> Result<()> {
         if Path::new(path).exists() {
-            return Err(Error::new(format!(
-                "{path} already exists — not overwriting"
-            )));
+            return Err(Error::new(format!("{path} already exists — not overwriting")));
         }
         let text = toml::to_string_pretty(self).context("serialising config")?;
         std::fs::write(path, text).context(path)
@@ -160,21 +156,14 @@ mod tests {
         assert_eq!(c.fps, 30);
         assert!(c.saturation_boost);
         let s = &c.strips[0];
-        assert_eq!(
-            (s.display.as_str(), s.wire_map.as_str(), s.bottom),
-            ("primary", "RGB", 0)
-        );
+        assert_eq!((s.display.as_str(), s.wire_map.as_str(), s.bottom), ("primary", "RGB", 0));
         assert_eq!(s.layout().led_count(), 54);
     }
 
     #[test]
     fn round_trips_through_toml() {
         let c = Config {
-            strips: vec![StripConfig::new(
-                Some("ab".into()),
-                "DP-1".into(),
-                (14, 26, 14),
-            )],
+            strips: vec![StripConfig::new(Some("ab".into()), "DP-1".into(), (14, 26, 14))],
             ..Config::default()
         };
         let back: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();

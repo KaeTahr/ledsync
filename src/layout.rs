@@ -66,10 +66,7 @@ impl Layout {
     /// Sampling depth in pixels (horizontal, vertical) for a `w`×`h` screen.
     fn depth_px(&self, w: u32, h: u32) -> (u32, u32) {
         let d = self.depth.clamp(0.01, 0.5);
-        (
-            ((w as f32 * d) as u32).max(1),
-            ((h as f32 * d) as u32).max(1),
-        )
+        (((w as f32 * d) as u32).max(1), ((h as f32 * d) as u32).max(1))
     }
 
     /// One sample rectangle per LED, in strip order.
@@ -84,39 +81,19 @@ impl Layout {
         let mut z = Vec::with_capacity(self.led_count() as usize);
         for i in (0..self.left).rev() {
             let (y, hh) = seg(h, self.left, i);
-            z.push(Rect {
-                x: 0,
-                y,
-                w: dx,
-                h: hh,
-            });
+            z.push(Rect { x: 0, y, w: dx, h: hh });
         }
         for i in 0..self.top {
             let (x, ww) = seg(w, self.top, i);
-            z.push(Rect {
-                x,
-                y: 0,
-                w: ww,
-                h: dy,
-            });
+            z.push(Rect { x, y: 0, w: ww, h: dy });
         }
         for i in 0..self.right {
             let (y, hh) = seg(h, self.right, i);
-            z.push(Rect {
-                x: w - dx,
-                y,
-                w: dx,
-                h: hh,
-            });
+            z.push(Rect { x: w - dx, y, w: dx, h: hh });
         }
         for i in (0..self.bottom).rev() {
             let (x, ww) = seg(w, self.bottom, i);
-            z.push(Rect {
-                x,
-                y: h - dy,
-                w: ww,
-                h: dy,
-            });
+            z.push(Rect { x, y: h - dy, w: ww, h: dy });
         }
         if self.reverse {
             z.reverse();
@@ -129,42 +106,10 @@ impl Layout {
     pub fn bands(&self, w: u32, h: u32) -> Vec<Rect> {
         let (dx, dy) = self.depth_px(w, h);
         [
-            (
-                self.left,
-                Rect {
-                    x: 0,
-                    y: 0,
-                    w: dx,
-                    h,
-                },
-            ),
-            (
-                self.top,
-                Rect {
-                    x: 0,
-                    y: 0,
-                    w,
-                    h: dy,
-                },
-            ),
-            (
-                self.right,
-                Rect {
-                    x: w - dx,
-                    y: 0,
-                    w: dx,
-                    h,
-                },
-            ),
-            (
-                self.bottom,
-                Rect {
-                    x: 0,
-                    y: h - dy,
-                    w,
-                    h: dy,
-                },
-            ),
+            (self.left, Rect { x: 0, y: 0, w: dx, h }),
+            (self.top, Rect { x: 0, y: 0, w, h: dy }),
+            (self.right, Rect { x: w - dx, y: 0, w: dx, h }),
+            (self.bottom, Rect { x: 0, y: h - dy, w, h: dy }),
         ]
         .into_iter()
         .filter(|(n, _)| *n > 0)
@@ -186,14 +131,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        Layout {
-            left: 14,
-            top: 26,
-            right: 14,
-            bottom: 0,
-            reverse: false,
-            depth: 0.1,
-        }
+        Layout { left: 14, top: 26, right: 14, bottom: 0, reverse: false, depth: 0.1 }
     }
 
     #[test]
@@ -202,15 +140,7 @@ mod tests {
         assert_eq!(z.len(), 54);
         assert_eq!((z[0].x, z[0].y + z[0].h), (0, 1080)); // bottom of left edge
         assert_eq!(z[13].y, 0); // top of left edge
-        assert_eq!(
-            z[14],
-            Rect {
-                x: 0,
-                y: 0,
-                w: 73,
-                h: 108
-            }
-        ); // start of top edge
+        assert_eq!(z[14], Rect { x: 0, y: 0, w: 73, h: 108 }); // start of top edge
         assert_eq!(z[39].x + z[39].w, 1920); // end of top edge
         assert_eq!((z[40].y, z[40].x), (0, 1920 - 192)); // right edge starts at the top
         assert_eq!(z[53].y + z[53].h, 1080);
@@ -221,10 +151,7 @@ mod tests {
         let l = layout();
         let bands = l.bands(1920, 1080);
         assert_eq!(bands.len(), 3);
-        assert!(l
-            .zones(1920, 1080)
-            .iter()
-            .all(|z| bands.iter().any(|b| b.contains(z))));
+        assert!(l.zones(1920, 1080).iter().all(|z| bands.iter().any(|b| b.contains(z))));
     }
 
     #[test]
