@@ -7,7 +7,6 @@ description = "Lightweight screen sync for Robobloq SyncLight monitor LED strips
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
-ctrlc = { version = "3", features = ["termination"] }
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
@@ -18,9 +17,11 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_System_Console",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+ctrlc = { version = "3", features = ["termination"] }
 libc = "0.2"
 x11rb = { version = "0.13", features = ["randr", "shm"] }
 

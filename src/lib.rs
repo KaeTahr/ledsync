@@ -12,3 +12,4 @@ pub mod error;
 pub mod layout;
 pub mod protocol;
 pub mod session;
+pub mod shutdown;

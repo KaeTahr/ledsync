@@ -66,6 +66,8 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // Every command has turned its LEDs off by now; let a waiting close handler finish.
+    ledsync::shutdown::finished();
     if let Err(e) = result {
         eprintln!("error: {e}");
         std::process::exit(1);
