@@ -9,6 +9,17 @@ webpack modules 5786 / 51545 / 60895 / 72299 / 90337 / 51800).
 - "SC" frames with 54 single-LED groups at 30 fps on both strips at once (298/300 frames in 10 s);
 - the strip **holds the last frame** after the sender stops or exits.
 
+- **0x87 setBrightness `[level 5–255]`**: the controller stores the level and reports it at
+  byte 20 of the info reply (it read back exactly after setting it). It applies to frames
+  sent **after** it (a frame already showing doesn't change), and to effects.
+- **0x85 setLedEffect `[type, index]`**: type 2 = animated effects, type 3 = music effects
+  using the controller's microphone (reacts to sound); index 0–6. The effect keeps running
+  after the sending program exits. A normal frame takes over from a running effect.
+- **0x8A setDynamicSpeed `[0–100]`**: works, but the scale is reversed: higher is
+  **slower**. ledsync's config uses 100 = fast and sends `100 − speed`.
+- Replies to these setting commands aren't needed; ledsync pauses ~60 ms after each, as
+  SyncLight does.
+
 Not exercised: the 0x86 path for firmware ≤ 1.0.2.
 
 ## Device

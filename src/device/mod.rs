@@ -134,9 +134,10 @@ impl Strip {
         self.setting(action::SET_LED_EFFECT, &[style.code(), number - 1])
     }
 
-    /// Speed of animated effects, 0–100.
+    /// Speed of animated effects, 0 (slow) – 100 (fast). The controller's own scale runs
+    /// the other way (higher = slower, checked on hardware), so it's flipped here.
     pub fn set_effect_speed(&mut self, speed: u8) -> Result<()> {
-        self.setting(action::SET_EFFECT_SPEED, &[speed.min(100)])
+        self.setting(action::SET_EFFECT_SPEED, &[100 - speed.min(100)])
     }
 
     /// Send a setting command. Like SyncLight, don't require a reply; just pause so the
