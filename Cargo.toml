@@ -5,6 +5,8 @@ edition = "2021"
 description = "Lightweight screen sync for Robobloq SyncLight monitor LED strips (USB 1A86:FE07)"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
 
 [profile.release]
 opt-level = 3

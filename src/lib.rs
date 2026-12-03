@@ -4,6 +4,7 @@
 //! device (power cap, wire order, USB HID).
 
 pub mod color;
+pub mod config;
 pub mod error;
 pub mod layout;
 pub mod protocol;
