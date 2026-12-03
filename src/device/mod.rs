@@ -38,7 +38,8 @@ pub struct Strip {
     seq: Seq,
     path: String,
     info: Option<DeviceInfo>,
-    raw_info: Vec<u8>,
+    /// The info reply exactly as received, or why none was usable.
+    info_reply: Result<Vec<u8>>,
     wire: WireMap,
     rx: [u8; 64],
 }
@@ -51,14 +52,12 @@ impl Strip {
             seq: Seq::default(),
             path: path.to_string(),
             info: None,
-            raw_info: Vec::new(),
+            info_reply: Ok(Vec::new()),
             wire: WireMap::default(),
             rx: [0; 64],
         };
-        if let Ok(raw) = s.request(action::READ_INFO, &[]) {
-            s.info = protocol::parse_info(&raw);
-            s.raw_info = raw;
-        }
+        s.info_reply = s.request(action::READ_INFO, &[]);
+        s.info = s.info_reply.as_deref().ok().and_then(protocol::parse_info);
         Ok(s)
     }
 
@@ -70,9 +69,9 @@ impl Strip {
         self.info.as_ref()
     }
 
-    /// The info reply exactly as received (empty if none arrived).
-    pub fn raw_info(&self) -> &[u8] {
-        &self.raw_info
+    /// The info reply exactly as received, or the error explaining why there is none.
+    pub fn info_reply(&self) -> std::result::Result<&[u8], &Error> {
+        self.info_reply.as_deref()
     }
 
     pub fn uuid(&self) -> Option<&str> {
@@ -133,12 +132,17 @@ impl Strip {
         let seq = self.seq.next_id();
         self.send(&protocol::command(seq, act, payload))?;
         let deadline = Instant::now() + REPLY_TIMEOUT;
+        let mut other: Option<Vec<u8>> = None; // last report that wasn't our reply
         while Instant::now() < deadline {
             let n = self.io.read_report(&mut self.rx, Duration::from_millis(50))?;
             if n >= 4 && &self.rx[..2] == b"RB" && self.rx[3] == seq {
                 return Ok(self.rx[..n].to_vec());
             }
+            if n > 0 {
+                other = Some(self.rx[..n].to_vec());
+            }
         }
-        Err(Error::new(format!("{}: no reply to command 0x{act:02x}", self.path)))
+        let seen = other.map_or("nothing received".into(), |r| format!("last report {r:02x?}"));
+        Err(Error::new(format!("no reply to command 0x{act:02x} (seq {seq}); {seen}")))
     }
 }

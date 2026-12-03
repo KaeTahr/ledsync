@@ -20,7 +20,10 @@ pub fn list() -> Result<()> {
                     None => println!("  [{i}] no usable info reply"),
                 }
                 println!("      path {}", s.path());
-                println!("      raw  {:02x?}", s.raw_info());
+                match s.info_reply() {
+                    Ok(raw) => println!("      raw  {raw:02x?}"),
+                    Err(e) => println!("      info request failed: {e}"),
+                }
             }
         }
         Err(e) => println!("  {e}"),

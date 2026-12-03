@@ -10,6 +10,6 @@ function Step($name, [scriptblock]$cmd) {
 }
 Step 'fmt' { cargo fmt --check }
 Step 'clippy (windows)' { cargo clippy --all-targets -q -- -D warnings }
-Step 'clippy (linux)' { cargo clippy --target x86_64-unknown-linux-gnu -q -- -D warnings }
+Step 'clippy (linux)' { cargo clippy --all-targets --target x86_64-unknown-linux-gnu -q -- -D warnings }
 Step 'test' { cargo test -q }
 Write-Host 'GATE OK' -ForegroundColor Green
