@@ -51,7 +51,7 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
     let all = outputs()?;
     let list: Vec<Monitor> = all.iter().map(|(_, _, m)| m.clone()).collect();
     let want = find_monitor(&list, display).ok_or(format!("no monitor '{display}'"))?;
-    let (adapter, output, monitor) =
+    let (adapter, output, _) =
         all.into_iter().find(|(_, _, m)| *m == want).ok_or("monitor disappeared")?;
     let (mut device, mut ctx) = (None, None);
     // SAFETY: out-pointers are valid locals; the adapter outlives the call.
@@ -69,16 +69,18 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
         )
         .context("D3D11 device")?;
     }
-    Ok(Box::new(Dxgi {
+    let mut capture = Dxgi {
         device: device.ok_or("no D3D11 device")?,
         ctx: ctx.ok_or("no D3D11 context")?,
         output: output.cast().context("IDXGIOutput1")?,
         dup: None,
         staging: None,
-        size: (monitor.w, monitor.h),
+        size: (0, 0),
         zones: Vec::new(),
         bands: Vec::new(),
-    }))
+    };
+    capture.duplication()?; // sets the real frame size
+    Ok(Box::new(capture))
 }
 
 struct Dxgi {
@@ -88,6 +90,7 @@ struct Dxgi {
     /// Recreated after ACCESS_LOST (mode change, UAC prompt, fullscreen switch).
     dup: Option<IDXGIOutputDuplication>,
     staging: Option<ID3D11Texture2D>,
+    /// Frame size as the duplication delivers it (not DPI-scaled desktop coordinates).
     size: (u32, u32),
     zones: Vec<Rect>,
     bands: Vec<Rect>,
@@ -95,13 +98,19 @@ struct Dxgi {
 
 impl Dxgi {
     fn duplication(&mut self) -> Result<IDXGIOutputDuplication> {
-        if self.dup.is_none() {
-            // SAFETY: device and output are valid COM objects owned by self.
-            let dup =
-                unsafe { self.output.DuplicateOutput(&self.device) }.context("duplicate output")?;
-            self.dup = Some(dup);
+        if let Some(dup) = &self.dup {
+            return Ok(dup.clone());
         }
-        Ok(self.dup.clone().expect("just set"))
+        // SAFETY: device and output are valid COM objects owned by self.
+        let (dup, desc) = unsafe {
+            let dup = self.output.DuplicateOutput(&self.device).context("duplicate output")?;
+            let desc = dup.GetDesc();
+            (dup, desc)
+        };
+        self.size = (desc.ModeDesc.Width, desc.ModeDesc.Height);
+        self.staging = None; // the mode may have changed since the last duplication
+        self.dup = Some(dup.clone());
+        Ok(dup)
     }
 
     /// CPU-readable texture matching the frame's format and size.
