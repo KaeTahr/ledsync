@@ -1,8 +1,13 @@
 //! Finding strips and preparing them the way the config says — shared by all commands.
+//!
+//! Also makes sure only one ledsync drives the strips at a time: the first one to open
+//! them holds a lock file until it exits.
 
 use crate::config::{Config, StripConfig};
 use crate::device::{self, Strip};
-use crate::error::{Error, Result};
+use crate::error::{Context, Error, Result};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::sync::OnceLock;
 
 /// A connected strip together with the config entry it was matched to.
 pub struct Configured {
@@ -10,8 +15,33 @@ pub struct Configured {
     pub strip: Strip,
 }
 
+/// Held (and locked) for the rest of the process once the strips are claimed.
+static LOCK: OnceLock<File> = OnceLock::new();
+
+/// Make sure no other ledsync is driving the strips; idempotent within one process.
+fn claim() -> Result<()> {
+    if LOCK.get().is_some() {
+        return Ok(());
+    }
+    let path = std::env::temp_dir().join("ledsync.lock");
+    // No truncation: the file stays empty, and another instance may hold it locked.
+    let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path);
+    let file = file.context(path.display())?;
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = LOCK.set(file);
+            Ok(())
+        }
+        Err(TryLockError::WouldBlock) => {
+            Err(Error::new("ledsync is already running — close the LED Sync window first"))
+        }
+        Err(TryLockError::Error(e)) => Err(e).context(path.display()),
+    }
+}
+
 /// Open every connected strip, in a stable order (the indices `ledsync list` shows).
 pub fn open_all() -> Result<Vec<Strip>> {
+    claim()?;
     let mut strips = Vec::new();
     for path in device::list_paths()? {
         match Strip::open(&path) {
@@ -37,10 +67,12 @@ fn take(pool: &mut Vec<Strip>, uuid: Option<&str>) -> Option<Strip> {
     Some(pool.remove(idx))
 }
 
-/// Apply a config entry to a strip and send the connect handshake.
-fn configure(mut strip: Strip, cfg: &StripConfig) -> Result<Strip> {
+/// Apply a config entry to a strip: handshake, wire order, controller brightness.
+/// Brightness must be set before frames are sent — it only applies to later frames.
+fn configure(mut strip: Strip, cfg: &StripConfig, brightness: u8) -> Result<Strip> {
     strip.set_wire_map(cfg.wire_map()?);
     strip.prepare();
+    strip.set_brightness(brightness)?;
     let configured = cfg.layout().led_count() as usize;
     if strip.info().is_some() && configured != strip.led_count() {
         eprintln!(
@@ -55,10 +87,13 @@ fn configure(mut strip: Strip, cfg: &StripConfig) -> Result<Strip> {
 /// Every strip named in the config that is connected, ready to use.
 pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
     let mut pool = open_all()?;
+    let brightness = config.controller_brightness();
     let mut out = Vec::new();
     for cfg in &config.strips {
         match take(&mut pool, cfg.uuid.as_deref()) {
-            Some(strip) => out.push(Configured { strip: configure(strip, cfg)?, cfg: cfg.clone() }),
+            Some(strip) => {
+                out.push(Configured { strip: configure(strip, cfg, brightness)?, cfg: cfg.clone() })
+            }
             None => eprintln!("warning: strip {} is not connected", cfg.name()),
         }
     }
@@ -69,9 +104,9 @@ pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
 }
 
 /// Find a configured strip again after it dropped off (unplugged, USB reset).
-pub fn reconnect(cfg: &StripConfig) -> Option<Strip> {
+pub fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
     let mut pool = open_all().ok()?;
-    configure(take(&mut pool, cfg.uuid.as_deref())?, cfg).ok()
+    configure(take(&mut pool, cfg.uuid.as_deref())?, cfg, config.controller_brightness()).ok()
 }
 
 /// Best-effort: turn every strip off (used when a command ends).

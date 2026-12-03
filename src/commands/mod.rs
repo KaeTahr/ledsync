@@ -4,6 +4,7 @@ mod fill;
 mod init;
 mod list;
 mod run;
+mod start;
 mod stress;
 mod test;
 
@@ -11,6 +12,7 @@ pub use fill::{fill, off};
 pub use init::{init, upgrade};
 pub use list::list;
 pub use run::run;
+pub use start::start;
 pub use stress::stress;
 pub use test::test;
 

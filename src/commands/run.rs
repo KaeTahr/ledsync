@@ -70,7 +70,7 @@ impl Synced {
         println!("strip {name} ← monitor {display} ({w}x{h}, {} LEDs)", layout.led_count());
     }
 
-    fn tick(&mut self, filter: &ScreenFilter) {
+    fn tick(&mut self, config: &Config, filter: &ScreenFilter) {
         if let Err(e) = self.capture.sample(&mut self.sampled) {
             if self.capture_errors.ready() {
                 eprintln!("capture ({}): {e}", self.target.cfg.display);
@@ -88,7 +88,7 @@ impl Synced {
         }
         if let Err(e) = self.target.strip.send_leds(&self.leds) {
             eprintln!("strip {}: {e} — reconnecting", self.target.cfg.name());
-            match session::reconnect(&self.target.cfg) {
+            match session::reconnect(config, &self.target.cfg) {
                 Some(strip) => self.target.strip = strip,
                 None => self.strip_errors.wait(),
             }
@@ -99,16 +99,21 @@ impl Synced {
     }
 }
 
+/// `ledsync run`: screen sync, whatever `mode` the config says.
 pub fn run(path: &str, limit: Option<Duration>) -> Result<()> {
-    let config = Config::load(path)?;
+    sync(&Config::load(path)?, limit)
+}
+
+/// The screen sync loop, until stopped or `limit`; LEDs off at the end.
+pub fn sync(config: &Config, limit: Option<Duration>) -> Result<()> {
     let filter = config.screen_filter();
-    let mut synced = session::open_configured(&config)?
+    let mut synced = session::open_configured(config)?
         .into_iter()
         .map(|t| Synced::new(t, config.smoothing as f32))
         .collect::<Result<Vec<_>>>()?;
-    println!("running at {} fps — Ctrl+C to stop", config.fps);
+    println!("syncing at {} fps — close this window or press Ctrl+C to stop", config.fps);
     let result = frame_loop(config.fps, limit, |_| {
-        synced.iter_mut().for_each(|s| s.tick(&filter));
+        synced.iter_mut().for_each(|s| s.tick(config, &filter));
         Ok(())
     });
     for s in &mut synced {
