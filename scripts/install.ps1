@@ -1,0 +1,72 @@
+# Install ledsync for everyday use on Windows:
+#   - builds the release program and copies it to %LOCALAPPDATA%\ledsync
+#   - puts a config there (never overwrites your edits; upgrades its format instead)
+#   - creates Desktop shortcuts "LED Sync" (starts minimized) and "LED Sync settings"
+#
+# Run from anywhere:  powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+# Re-run it after changing the code to update the installed program.
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$dest = Join-Path $env:LOCALAPPDATA 'ledsync'
+$exe = Join-Path $dest 'ledsync.exe'
+$config = Join-Path $dest 'ledsync.toml'
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+
+if (Get-Process ledsync -ErrorAction SilentlyContinue) {
+    Write-Host 'ledsync is running - close the LED Sync window first, then run this again.' -ForegroundColor Yellow
+    exit 1
+}
+
+Write-Host 'Building...'
+Push-Location $repo
+try {
+    cargo build --release --quiet 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+} finally {
+    Pop-Location
+}
+
+New-Item -ItemType Directory -Force $dest | Out-Null
+Copy-Item (Join-Path $repo 'target\release\ledsync.exe') $exe -Force
+
+# Config: keep the installed one (your edits); seed it from the repo copy the first time.
+if (-not (Test-Path $config)) {
+    $seed = Join-Path $repo 'ledsync.toml'
+    if (Test-Path $seed) {
+        Copy-Item $seed $config
+    } else {
+        Push-Location $dest
+        & $exe init $config   # needs the strips connected and SyncLight closed
+        Pop-Location
+        if ($LASTEXITCODE -ne 0) { throw 'could not create a config' }
+    }
+}
+# Bring an old-format file up to the commented format once; leave current files (and any
+# notes you added to them) alone.
+if (-not (Select-String -Path $config -Pattern '^# ledsync settings' -Quiet)) {
+    & $exe init $config --upgrade
+    if ($LASTEXITCODE -ne 0) { throw "config problem in $config" }
+}
+
+$desktop = [Environment]::GetFolderPath('Desktop')
+$shell = New-Object -ComObject WScript.Shell
+
+$lnk = $shell.CreateShortcut((Join-Path $desktop 'LED Sync.lnk'))
+$lnk.TargetPath = $exe
+$lnk.Arguments = 'start --pause-on-error'
+$lnk.WorkingDirectory = $dest
+$lnk.WindowStyle = 7   # minimized
+$lnk.Description = 'Start ledsync with the mode from LED Sync settings'
+$lnk.Save()
+
+$lnk = $shell.CreateShortcut((Join-Path $desktop 'LED Sync settings.lnk'))
+$lnk.TargetPath = Join-Path $env:WINDIR 'notepad.exe'
+$lnk.Arguments = "`"$config`""
+$lnk.Description = 'Edit ledsync settings (mode, brightness, colours, effects)'
+$lnk.Save()
+
+Write-Host ''
+Write-Host "Installed to $dest" -ForegroundColor Green
+Write-Host 'Desktop shortcuts: "LED Sync" (start) and "LED Sync settings" (edit the config).'
+Write-Host 'To change mode: close the LED Sync window, edit settings, start LED Sync again.'
