@@ -5,4 +5,5 @@
 
 pub mod color;
 pub mod error;
+pub mod layout;
 pub mod protocol;
