@@ -39,7 +39,12 @@ measured. Linux (X11) capture doesn't use Direct3D; its usage hasn't been measur
    then start LED Sync again. Settings are read once, at start.
 
 Only one ledsync can run at a time. Starting a second one shows "already running". If the
-settings file has a mistake, the LED Sync window stays open and names the setting.
+settings file has a mistake, the LED Sync window stays open and names the setting. **The
+window starts minimized, so if nothing seems to happen, open it from the taskbar to read
+the message.**
+
+After sleep, sign-out or anything odd, close LED Sync and start it again. Those cases
+aren't tested yet.
 
 Re-run the install script after changing the code. It never overwrites your settings.
 
@@ -68,7 +73,8 @@ and every LED gets the same value, so the strip reads as one even glow. "soft" w
 on the real strips and keeps its hue when dimmed. "yellow" is lighter, "amber" more orange.
 
 **Brightness** is set on the strip controller, which keeps the level. It applies to
-everything sent after it, effects included.
+colours sent after it. Effects only take it once they're running, so ledsync starts the
+effect, sets the brightness, then sends the effect again.
 
 Every colour sent is power-capped (r+g+b ≤ 255 per LED), as SyncLight does, so the
 USB-powered strips stay within their power budget. This cap can't be turned off.
@@ -135,9 +141,15 @@ only sees XWayland windows, so use an X11 session.
 
 Tested on hardware (Windows 11, 2 strips, firmware 1.9.4):
 - `list`, `fill`, `off`, `init`, `stress`, `test` and `run`;
-- controller brightness, animated effects with speed, music effects, warm light;
-- closing the minimized window turns the LEDs off;
-- a second instance is refused.
+- through the shortcut: sync, warm, and animated effect 1 (speed 50 and 100, brightness
+  50 % and 15 %); closing the window turns the LEDs off in each;
+- music effect 1 reacts to sound (sent with the probe tool, not yet through `start`);
+- warm "yellow", "soft" and "amber" compared on the strips; "soft" dimmed to 15 % keeps
+  its hue;
+- a second instance is refused, and a settings typo keeps the window open with the error.
+
+Effects 2–7, presets and `mode = "color"` use the same commands as the tested paths, but
+haven't been looked at individually.
 
 Not yet exercised:
 - all Linux code (type-checked and linted only);
