@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::error::Result;
 use crate::layout::{Edge, Layout};
 use crate::session;
+use std::time::Duration;
 
 const MARKER: Rgb = Rgb::new(80, 80, 80);
 
@@ -27,19 +28,19 @@ fn pattern(layout: &Layout) -> Vec<Rgb> {
     leds
 }
 
-pub fn test(path: &str) -> Result<()> {
+/// Show the pattern until Ctrl+C or `limit`, resending once a second in case the
+/// strip falls back to its own effect when frames stop.
+pub fn test(path: &str, limit: Option<Duration>) -> Result<()> {
     let config = Config::load(path)?;
     let mut strips = session::open_configured(&config)?;
-    for c in &mut strips {
-        c.strip.send_leds(&pattern(&c.cfg.layout()))?;
-        println!("strip {} (monitor {}): pattern shown", c.cfg.name(), c.cfg.display);
+    let patterns: Vec<Vec<Rgb>> = strips.iter().map(|c| pattern(&c.cfg.layout())).collect();
+    for c in &strips {
+        println!("strip {} (monitor {}): showing pattern", c.cfg.name(), c.cfg.display);
     }
     println!("Expected: left red, top green, right blue, bottom white; LED #1 white.");
     println!("Press Ctrl+C to finish.");
-    // Keep draining replies while the pattern is on.
-    let result = frame_loop(10, None, |_| {
-        strips.iter_mut().for_each(|c| c.strip.drain());
-        Ok(())
+    let result = frame_loop(1, limit, |_| {
+        strips.iter_mut().zip(&patterns).try_for_each(|(c, p)| c.strip.send_leds(p))
     });
     session::turn_off(&mut strips);
     result

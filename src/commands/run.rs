@@ -65,7 +65,7 @@ impl Synced {
     }
 }
 
-pub fn run(path: &str) -> Result<()> {
+pub fn run(path: &str, limit: Option<Duration>) -> Result<()> {
     let config = Config::load(path)?;
     let filter = config.screen_filter();
     let mut synced = session::open_configured(&config)?
@@ -73,7 +73,7 @@ pub fn run(path: &str) -> Result<()> {
         .map(|t| Synced::new(t, config.smoothing))
         .collect::<Result<Vec<_>>>()?;
     println!("running at {} fps — Ctrl+C to stop", config.fps);
-    let result = frame_loop(config.fps, None, |_| {
+    let result = frame_loop(config.fps, limit, |_| {
         synced.iter_mut().for_each(|s| s.tick(&filter));
         Ok(())
     });
