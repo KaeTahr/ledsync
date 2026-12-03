@@ -39,8 +39,12 @@ fn show(config: &Config, strips: &mut [Configured]) -> Result<()> {
         match config.static_color() {
             Some(color) => c.strip.fill(color)?,
             None => {
+                // Effects only take brightness sent while they run, followed by the effect
+                // again (SyncLight's order; checked on hardware).
                 let e = &config.effect;
                 c.strip.set_effect_speed(e.speed)?;
+                c.strip.set_effect(e.style, e.number)?;
+                c.strip.set_brightness(config.controller_brightness())?;
                 c.strip.set_effect(e.style, e.number)?;
             }
         }
