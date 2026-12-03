@@ -3,6 +3,7 @@
 //! Data flow for `run`: capture (screen edges) → layout zones → colour filter →
 //! device (power cap, wire order, USB HID).
 
+pub mod capture;
 pub mod color;
 pub mod config;
 pub mod device;
