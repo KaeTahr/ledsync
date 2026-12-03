@@ -1,0 +1,158 @@
+//! One connected strip: the protocol on top of a platform-specific raw HID handle.
+//!
+//! [`Strip`] is the single place colours leave the program, so it applies the
+//! output-side steps (power cap, wire order) to everything it sends.
+
+use crate::color::{power_cap, Rgb, WireMap};
+use crate::error::{Error, Result};
+use crate::protocol::{self, action, DeviceInfo, Seq, MAX_LEDS, REPORT_LEN};
+use std::time::{Duration, Instant};
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as backend;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as backend;
+
+const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
+/// Pause between 0x86 commands on old firmware, as SyncLight does.
+const SECTION_GAP: Duration = Duration::from_millis(20);
+
+/// Raw HID access: write one output report, read one input report.
+trait HidIo {
+    fn write_report(&mut self, report: &[u8; REPORT_LEN]) -> Result<()>;
+    /// Bytes read, or 0 if nothing arrived within `timeout`.
+    fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize>;
+}
+
+/// Device paths of every connected strip.
+pub fn list_paths() -> Result<Vec<String>> {
+    backend::list_paths()
+}
+
+pub struct Strip {
+    io: Box<dyn HidIo>,
+    seq: Seq,
+    path: String,
+    info: Option<DeviceInfo>,
+    raw_info: Vec<u8>,
+    wire: WireMap,
+    rx: [u8; 64],
+}
+
+impl Strip {
+    /// Open the strip at `path` and read its info (failure to read info is not fatal).
+    pub fn open(path: &str) -> Result<Strip> {
+        let mut s = Strip {
+            io: backend::open(path)?,
+            seq: Seq::default(),
+            path: path.to_string(),
+            info: None,
+            raw_info: Vec::new(),
+            wire: WireMap::default(),
+            rx: [0; 64],
+        };
+        if let Ok(raw) = s.request(action::READ_INFO, &[]) {
+            s.info = protocol::parse_info(&raw);
+            s.raw_info = raw;
+        }
+        Ok(s)
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    pub fn info(&self) -> Option<&DeviceInfo> {
+        self.info.as_ref()
+    }
+
+    /// The info reply exactly as received (empty if none arrived).
+    pub fn raw_info(&self) -> &[u8] {
+        &self.raw_info
+    }
+
+    pub fn uuid(&self) -> Option<&str> {
+        self.info.as_ref().map(|i| i.uuid.as_str())
+    }
+
+    /// LED count the strip reports, or the protocol maximum if unknown.
+    pub fn led_count(&self) -> usize {
+        self.info
+            .as_ref()
+            .map_or(MAX_LEDS, |i| i.led_count as usize)
+    }
+
+    pub fn set_wire_map(&mut self, wire: WireMap) {
+        self.wire = wire;
+    }
+
+    /// The handshake SyncLight sends after connecting.
+    pub fn prepare(&mut self) {
+        let _ = self.request(action::SET_OPEN_URL, &[0]);
+    }
+
+    /// Send one colour per LED, in strip order.
+    pub fn send_leds(&mut self, leds: &[Rgb]) -> Result<()> {
+        let out: Vec<Rgb> = leds
+            .iter()
+            .map(|&c| self.wire.apply(power_cap(c)))
+            .collect();
+        let groups = protocol::groups_from_leds(&out);
+        if self
+            .info
+            .as_ref()
+            .is_none_or(DeviceInfo::supports_sync_frame)
+        {
+            let frame = protocol::sync_frame(self.seq.next_id(), &groups);
+            self.send(&frame)?;
+        } else {
+            for cmd in protocol::section_commands(&mut self.seq, &groups) {
+                self.send(&cmd)?;
+                std::thread::sleep(SECTION_GAP);
+            }
+        }
+        self.drain();
+        Ok(())
+    }
+
+    pub fn fill(&mut self, c: Rgb) -> Result<()> {
+        self.send_leds(&vec![c; self.led_count()])
+    }
+
+    pub fn off(&mut self) -> Result<()> {
+        self.fill(Rgb::BLACK)
+    }
+
+    /// Discard pending input reports so the device's queue never fills up.
+    pub fn drain(&mut self) {
+        while matches!(self.io.read_report(&mut self.rx, Duration::ZERO), Ok(n) if n > 0) {}
+    }
+
+    fn send(&mut self, msg: &[u8]) -> Result<()> {
+        protocol::reports(msg).try_for_each(|r| self.io.write_report(&r))
+    }
+
+    /// Send an "RB" command and wait for the reply carrying the same sequence id.
+    fn request(&mut self, act: u8, payload: &[u8]) -> Result<Vec<u8>> {
+        self.drain();
+        let seq = self.seq.next_id();
+        self.send(&protocol::command(seq, act, payload))?;
+        let deadline = Instant::now() + REPLY_TIMEOUT;
+        while Instant::now() < deadline {
+            let n = self
+                .io
+                .read_report(&mut self.rx, Duration::from_millis(50))?;
+            if n >= 4 && &self.rx[..2] == b"RB" && self.rx[3] == seq {
+                return Ok(self.rx[..n].to_vec());
+            }
+        }
+        Err(Error::new(format!(
+            "{}: no reply to command 0x{act:02x}",
+            self.path
+        )))
+    }
+}

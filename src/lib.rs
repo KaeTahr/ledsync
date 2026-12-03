@@ -5,6 +5,7 @@
 
 pub mod color;
 pub mod config;
+pub mod device;
 pub mod error;
 pub mod layout;
 pub mod protocol;
