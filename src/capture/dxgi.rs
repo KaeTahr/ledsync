@@ -16,28 +16,24 @@ use windows::Win32::Graphics::Dxgi::*;
 /// Every desktop-attached output with the adapter it belongs to.
 fn outputs() -> Result<Vec<(IDXGIAdapter1, IDXGIOutput, Monitor)>> {
     let mut found = Vec::new();
-    // SAFETY: plain COM enumeration; every returned interface is reference counted.
-    unsafe {
-        let factory: IDXGIFactory1 = CreateDXGIFactory1().context("DXGI factory")?;
-        for a in (0..).map_while(|i| factory.EnumAdapters1(i).ok()) {
-            for o in (0..).map_while(|j| a.EnumOutputs(j).ok()) {
-                let d = o.GetDesc().context("output description")?;
-                if !d.AttachedToDesktop.as_bool() {
-                    continue;
-                }
-                let r = d.DesktopCoordinates;
-                let monitor = Monitor {
-                    name: String::from_utf16_lossy(&d.DeviceName)
-                        .trim_end_matches('\0')
-                        .to_string(),
-                    x: r.left,
-                    y: r.top,
-                    w: (r.right - r.left) as u32,
-                    h: (r.bottom - r.top) as u32,
-                    primary: r.left == 0 && r.top == 0,
-                };
-                found.push((a.clone(), o, monitor));
+    // SAFETY (all calls below): plain COM calls on valid, reference-counted interfaces.
+    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.context("DXGI factory")?;
+    for a in (0..).map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok()) {
+        for o in (0..).map_while(|j| unsafe { a.EnumOutputs(j) }.ok()) {
+            let d = unsafe { o.GetDesc() }.context("output description")?;
+            if !d.AttachedToDesktop.as_bool() {
+                continue;
             }
+            let r = d.DesktopCoordinates;
+            let monitor = Monitor {
+                name: String::from_utf16_lossy(&d.DeviceName).trim_end_matches('\0').to_string(),
+                x: r.left,
+                y: r.top,
+                w: r.right.abs_diff(r.left),
+                h: r.bottom.abs_diff(r.top),
+                primary: r.left == 0 && r.top == 0,
+            };
+            found.push((a.clone(), o, monitor));
         }
     }
     Ok(found)
@@ -83,6 +79,41 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
     Ok(Box::new(capture))
 }
 
+/// A staging texture mapped for CPU reads; unmapped when dropped, on every path.
+struct Mapped<'a> {
+    ctx: &'a ID3D11DeviceContext,
+    tex: &'a ID3D11Texture2D,
+    data: *const u8,
+    len: usize,
+    /// Bytes per row.
+    stride: usize,
+}
+
+impl<'a> Mapped<'a> {
+    /// Map `tex` (a staging texture `height` rows tall) for reading.
+    fn new(ctx: &'a ID3D11DeviceContext, tex: &'a ID3D11Texture2D, height: u32) -> Result<Self> {
+        let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+        // SAFETY: `tex` is a CPU-readable staging texture; `m` is a valid out-pointer.
+        unsafe { ctx.Map(tex, 0, D3D11_MAP_READ, 0, Some(&mut m)) }
+            .context("map staging texture")?;
+        let stride = m.RowPitch as usize;
+        Ok(Mapped { ctx, tex, data: m.pData.cast(), len: stride * height as usize, stride })
+    }
+
+    /// The mapped pixels; borrowed from `self`, so they can't outlive the mapping.
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: while mapped, `data` points to RowPitch × height readable bytes.
+        unsafe { std::slice::from_raw_parts(self.data, self.len) }
+    }
+}
+
+impl Drop for Mapped<'_> {
+    fn drop(&mut self) {
+        // SAFETY: mapped in `new`, and unmapped only here.
+        unsafe { self.ctx.Unmap(self.tex, 0) };
+    }
+}
+
 struct Dxgi {
     device: ID3D11Device,
     ctx: ID3D11DeviceContext,
@@ -102,11 +133,10 @@ impl Dxgi {
             return Ok(dup.clone());
         }
         // SAFETY: device and output are valid COM objects owned by self.
-        let (dup, desc) = unsafe {
-            let dup = self.output.DuplicateOutput(&self.device).context("duplicate output")?;
-            let desc = dup.GetDesc();
-            (dup, desc)
-        };
+        let dup =
+            unsafe { self.output.DuplicateOutput(&self.device) }.context("duplicate output")?;
+        // SAFETY: `dup` was just created and is valid.
+        let desc = unsafe { dup.GetDesc() };
         self.size = (desc.ModeDesc.Width, desc.ModeDesc.Height);
         self.staging = None; // the mode may have changed since the last duplication
         self.dup = Some(dup.clone());
@@ -119,18 +149,18 @@ impl Dxgi {
             return Ok(t.clone());
         }
         let mut desc = D3D11_TEXTURE2D_DESC::default();
+        // SAFETY: `desc` is a valid local the call fills in.
+        unsafe { frame.GetDesc(&mut desc) };
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+        desc.MiscFlags = 0;
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
         let mut tex = None;
-        // SAFETY: desc and tex are valid locals.
-        unsafe {
-            frame.GetDesc(&mut desc);
-            desc.Usage = D3D11_USAGE_STAGING;
-            desc.BindFlags = 0;
-            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-            desc.MiscFlags = 0;
-            desc.MipLevels = 1;
-            desc.ArraySize = 1;
-            self.device.CreateTexture2D(&desc, None, Some(&mut tex)).context("staging texture")?;
-        }
+        // SAFETY: `desc` describes a valid staging texture; `tex` is a valid out-pointer.
+        unsafe { self.device.CreateTexture2D(&desc, None, Some(&mut tex)) }
+            .context("staging texture")?;
         self.staging = tex;
         self.staging.clone().ok_or_else(|| Error::new("no staging texture"))
     }
@@ -166,23 +196,14 @@ impl Dxgi {
         if probes.is_some() {
             self.copy_bands(&staging, frame, &self.probes.bands);
         }
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: the mapping covers RowPitch × height bytes and is released before returning.
-        unsafe {
-            self.ctx
-                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
-                .context("map staging texture")?;
-            let stride = mapped.RowPitch as usize;
-            let len = stride * self.size.1 as usize;
-            let buf = std::slice::from_raw_parts(mapped.pData as *const u8, len);
-            let average = |out: &mut [Rgb], zones: &[Rect]| {
-                out.iter_mut().zip(zones).for_each(|(o, z)| *o = average_bgrx(buf, stride, *z));
-            };
-            average(out, &self.leds.zones);
-            if let Some(p) = probes {
-                average(p, &self.probes.zones);
-            }
-            self.ctx.Unmap(&staging, 0);
+        let mapped = Mapped::new(&self.ctx, &staging, self.size.1)?;
+        let (buf, stride) = (mapped.bytes(), mapped.stride);
+        let average = |out: &mut [Rgb], zones: &[Rect]| {
+            out.iter_mut().zip(zones).for_each(|(o, z)| *o = average_bgrx(buf, stride, *z));
+        };
+        average(out, &self.leds.zones);
+        if let Some(p) = probes {
+            average(p, &self.probes.zones);
         }
         Ok(())
     }
