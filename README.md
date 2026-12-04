@@ -3,7 +3,7 @@
 Drive Robobloq SyncLight monitor LED strips (USB `1A86:FE07`) without SyncLight.
 
 SyncLight is an Electron app. It runs on Windows only, spawns five processes and sits on
-~400 MB of RAM to push colours to 54 LEDs. ledsync does the same job in one 600 KB Rust
+~400 MB of RAM to push colours to 54 LEDs. ledsync does the same job in one 700 KB Rust
 binary, on Windows and Linux/X11.
 
 ```
@@ -41,7 +41,7 @@ Windows, 2 strips, 6-core desktop CPU:
 |----------|----------------|------------------|
 | CPU      | ~4 %           | ~1.3 %           |
 | RAM      | ~400 MB        | ~58 MB           |
-| on disk  | 249 MB         | 0.6 MB           |
+| on disk  | 249 MB         | 0.7 MB           |
 
 Back-of-the-envelope. SyncLight was sampled during a game, ledsync during a video, a few
 seconds each. Most of ledsync's RAM is likely the D3D driver behind DXGI capture (25
@@ -120,8 +120,8 @@ Notes:
 - `ledsync init` generates the file for whatever's plugged in. Strips are matched by
   UUID, so the file survives reboots and OS changes. `ledsync init FILE --upgrade`
   migrates an old file and keeps a numbered `.bak`; a file already in the current format
-  is only checked for errors and left as it is. The installer runs it every time, so it does this for you when the
-  format changes.
+  is only checked for errors and left as it is. The installer runs it every time, so it
+  does this for you when the format changes.
 
 ## Usage
 
@@ -141,8 +141,9 @@ ledsync stress [FILE]         10 s rainbow at full rate, to see if the strips ke
 ```
 
 The strips keep their last state when nothing is driving them; a running effect keeps
-running. ledsync blanks them on a clean exit: window closed, Ctrl+C, `--secs`, or
-SIGTERM/SIGHUP on Linux. If it dies any other way, run `ledsync off`.
+running. ledsync blanks them on a clean exit: window closed, Ctrl+C, `--secs`, restart
+or sign-out on Windows, and SIGTERM/SIGHUP, shutdown or reboot on Linux. If it dies any
+other way, run `ledsync off`.
 
 ## Linux
 
