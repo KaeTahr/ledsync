@@ -1,7 +1,7 @@
 //! `ledsync run` — the screen sync loop.
 
 use super::frame_loop;
-use crate::capture::{self, Capture};
+use crate::capture::{self, Capture, Regions};
 use crate::color::{Rgb, ScreenFilter, Smoother};
 use crate::config::Config;
 use crate::error::Result;
@@ -94,7 +94,7 @@ impl Synced {
             let (zones, bands) = letterbox::probes(w, h);
             movie.samples = vec![Rgb::BLACK; zones.len()];
             movie.detector = Detector::new(w, h);
-            self.capture.set_probes(zones, bands);
+            self.capture.set_probes(Regions { zones, bands });
         }
         self.lay_out(Rect::screen(w, h));
         let (name, display) = (self.target.cfg.name(), &self.target.cfg.display);
@@ -105,7 +105,7 @@ impl Synced {
     /// Put the LED zones around `area`: the whole screen, or the picture inside bars.
     fn lay_out(&mut self, area: Rect) {
         let layout = self.target.cfg.layout();
-        self.capture.set_regions(layout.zones(area), layout.bands(area));
+        self.capture.set_regions(Regions { zones: layout.zones(area), bands: layout.bands(area) });
     }
 
     /// Sample the screen, probing for black bars too when movie mode wants a probe.
@@ -189,9 +189,7 @@ pub fn sync(config: &Config, limit: Option<Duration>) -> Result<()> {
         synced.iter_mut().for_each(|s| s.tick(config, &filter));
         Ok(())
     });
-    for s in &mut synced {
-        let _ = s.target.strip.off();
-    }
+    session::turn_off(synced.iter_mut().map(|s| &mut s.target));
     println!("stopped, LEDs off");
     result
 }

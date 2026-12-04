@@ -3,7 +3,7 @@
 //! Each frame, only the edge bands are copied from the GPU into a full-size staging
 //! texture (same positions), so zones can use monitor coordinates directly.
 
-use super::{average_bgrx, find_monitor, Capture, Monitor};
+use super::{average_bgrx, find_monitor, Capture, Monitor, Regions};
 use crate::color::Rgb;
 use crate::error::{Context, Error, Result};
 use crate::layout::Rect;
@@ -81,13 +81,6 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
     };
     capture.duplication()?; // sets the real frame size
     Ok(Box::new(capture))
-}
-
-/// Zones and the bands that contain them — one set of regions read together.
-#[derive(Default)]
-struct Regions {
-    zones: Vec<Rect>,
-    bands: Vec<Rect>,
 }
 
 struct Dxgi {
@@ -200,12 +193,12 @@ impl Capture for Dxgi {
         self.size
     }
 
-    fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
-        self.leds = Regions { zones, bands };
+    fn set_regions(&mut self, leds: Regions) {
+        self.leds = leds;
     }
 
-    fn set_probes(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
-        self.probes = Regions { zones, bands };
+    fn set_probes(&mut self, probes: Regions) {
+        self.probes = probes;
     }
 
     fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool> {

@@ -8,6 +8,8 @@ pub const MANUFACTURER: &str = "ROBOBLOQ";
 /// Payload bytes per HID report; a 0x00 report ID goes in front.
 pub const CHUNK: usize = 64;
 pub const REPORT_LEN: usize = CHUNK + 1;
+/// One HID input report as read from the strip (no report ID).
+pub type InputReport = [u8; CHUNK];
 /// LED indices are one byte, 1-based.
 pub const MAX_LEDS: usize = 255;
 

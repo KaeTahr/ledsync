@@ -2,7 +2,7 @@
 
 use super::HidIo;
 use crate::error::{Context, Result};
-use crate::protocol::{MANUFACTURER, PID, REPORT_LEN, VID};
+use crate::protocol::{InputReport, MANUFACTURER, PID, REPORT_LEN, VID};
 use hidapi::{HidApi, HidDevice};
 use std::ffi::CString;
 use std::time::Duration;
@@ -38,7 +38,7 @@ impl HidIo for Hid {
         self.0.write(r).map(drop).context("HID write")
     }
 
-    fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
+    fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize> {
         self.0.read_timeout(buf, timeout.as_millis() as i32).context("HID read")
     }
 }

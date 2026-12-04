@@ -37,7 +37,7 @@ pub struct Layout {
     pub depth: f32,
 }
 
-/// Which colour block of the test pattern an LED belongs to.
+/// A screen edge: where an LED sits, or which side movie mode probes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edge {
     Left,

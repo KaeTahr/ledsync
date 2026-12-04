@@ -43,7 +43,7 @@ pub fn stress(path: &str) -> Result<()> {
     });
     session::turn_off(&mut strips);
     result?;
-    let expected = config.fps.clamp(1, 60) as u64 * DURATION.as_secs();
+    let expected = config.fps as u64 * DURATION.as_secs();
     println!("sent {frames}/{expected} frames per strip; slowest frame took {slowest:?}");
     if (frames as u64) < expected * 9 / 10 {
         println!("warning: fell behind — the strip can't take full frames at this rate");

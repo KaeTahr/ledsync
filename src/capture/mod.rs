@@ -24,13 +24,21 @@ pub struct Monitor {
     pub primary: bool,
 }
 
+/// Zones (one per sampled colour) and the edge bands that contain them, in monitor
+/// coordinates: one set of regions read together.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Regions {
+    pub zones: Vec<Rect>,
+    pub bands: Vec<Rect>,
+}
+
 pub trait Capture {
     /// Monitor size in pixels.
     fn size(&self) -> (u32, u32);
-    /// Zones (one per LED) and the edge bands containing them, in monitor coordinates.
-    fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>);
-    /// A second set of zones/bands (movie-mode bar probes), read only when asked.
-    fn set_probes(&mut self, zones: Vec<Rect>, bands: Vec<Rect>);
+    /// The LED regions: one zone per LED.
+    fn set_regions(&mut self, leds: Regions);
+    /// A second set of regions (movie-mode bar probes), read only when asked.
+    fn set_probes(&mut self, probes: Regions);
     /// Fill `out` with one colour per zone, and `probes` (if given) with one per probe
     /// zone. `Ok(false)` = no new frame; nothing is written.
     fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool>;

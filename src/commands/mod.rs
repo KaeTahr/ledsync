@@ -16,6 +16,7 @@ pub use start::start;
 pub use stress::stress;
 pub use test::test;
 
+use crate::config::FPS_RANGE;
 use crate::error::Result;
 use crate::shutdown;
 use std::time::{Duration, Instant};
@@ -29,7 +30,8 @@ pub(crate) fn frame_loop(
     mut tick: impl FnMut(Duration) -> Result<()>,
 ) -> Result<()> {
     shutdown::install();
-    let frame = Duration::from_secs_f64(1.0 / fps.clamp(1, 60) as f64);
+    let frame =
+        Duration::from_secs_f64(1.0 / fps.clamp(*FPS_RANGE.start(), *FPS_RANGE.end()) as f64);
     let start = Instant::now();
     while !shutdown::requested() && limit.is_none_or(|l| start.elapsed() < l) {
         let t0 = Instant::now();

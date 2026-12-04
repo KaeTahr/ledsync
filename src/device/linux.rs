@@ -2,7 +2,7 @@
 
 use super::HidIo;
 use crate::error::{Error, Result};
-use crate::protocol::{PID, REPORT_LEN, VID};
+use crate::protocol::{InputReport, PID, REPORT_LEN, VID};
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -73,7 +73,7 @@ impl HidIo for HidRaw {
         }
     }
 
-    fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
+    fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize> {
         let mut pfd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
         // SAFETY: `pfd` is a valid pollfd for the duration of the call.

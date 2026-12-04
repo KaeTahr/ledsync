@@ -11,13 +11,13 @@
 //! once it has held for [`HOLD`].
 
 use crate::color::Rgb;
-use crate::layout::Rect;
+use crate::layout::{Edge, Rect};
 use std::time::{Duration, Instant};
 
 /// Rows per edge; row `r` starts `r` % into the screen, so bars up to 24 % are found.
-const ROWS: u32 = 25;
+pub const ROWS: u32 = 25;
 /// Cells per row.
-const CELLS: u32 = 8;
+pub const CELLS: u32 = 8;
 /// A cell is lit when any channel of its average is above this.
 const LIT_LEVEL: u8 = 16;
 /// A row is picture when at least this many of its cells are lit.
@@ -32,15 +32,7 @@ pub const HOLD: Duration = Duration::from_millis(500);
 pub const UNSTICK: Duration = Duration::from_secs(5);
 
 /// Probe order in the sample buffer.
-const EDGES: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
-
-#[derive(Clone, Copy)]
-enum Side {
-    Top,
-    Bottom,
-    Left,
-    Right,
-}
+pub const EDGES: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
 
 /// Bar thickness in pixels: `vertical` above and below the picture, `horizontal` left and
 /// right of it.
@@ -65,7 +57,7 @@ pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
     let mut zones = Vec::with_capacity((EDGES.len() as u32 * ROWS * CELLS) as usize);
     let mut bands = Vec::with_capacity(EDGES.len());
     for side in EDGES {
-        let horizontal_edge = matches!(side, Side::Top | Side::Bottom);
+        let horizontal_edge = matches!(side, Edge::Top | Edge::Bottom);
         // The middle half of the edge, split into cells.
         let (span_from, span_len) = if horizontal_edge { (w / 4, w / 2) } else { (h / 4, h / 2) };
         let (len, depth) = if horizontal_edge { (h, h * ROWS / 100) } else { (w, w * ROWS / 100) };
@@ -73,8 +65,8 @@ pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
             let (a, b) = step(len, r);
             // Distance from this edge → screen coordinate.
             let (from, size) = match side {
-                Side::Top | Side::Left => (a, b - a),
-                Side::Bottom | Side::Right => (len - b, b - a),
+                Edge::Top | Edge::Left => (a, b - a),
+                Edge::Bottom | Edge::Right => (len - b, b - a),
             };
             for c in 0..CELLS {
                 let c0 = span_from + span_len * c / CELLS;
@@ -87,18 +79,22 @@ pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
             }
         }
         bands.push(match side {
-            Side::Top => Rect { x: span_from, y: 0, w: span_len, h: depth },
-            Side::Bottom => Rect { x: span_from, y: h - depth, w: span_len, h: depth },
-            Side::Left => Rect { x: 0, y: span_from, w: depth, h: span_len },
-            Side::Right => Rect { x: w - depth, y: span_from, w: depth, h: span_len },
+            Edge::Top => Rect { x: span_from, y: 0, w: span_len, h: depth },
+            Edge::Bottom => Rect { x: span_from, y: h - depth, w: span_len, h: depth },
+            Edge::Left => Rect { x: 0, y: span_from, w: depth, h: span_len },
+            Edge::Right => Rect { x: w - depth, y: span_from, w: depth, h: span_len },
         });
     }
     (zones, bands)
 }
 
+/// Whether a probe cell counts as picture rather than bar.
+pub fn is_lit(c: Rgb) -> bool {
+    c.r > LIT_LEVEL || c.g > LIT_LEVEL || c.b > LIT_LEVEL
+}
+
 fn row_is_picture(cells: &[Rgb]) -> bool {
-    let lit = |c: &&Rgb| c.r > LIT_LEVEL || c.g > LIT_LEVEL || c.b > LIT_LEVEL;
-    cells.iter().filter(lit).count() >= MIN_LIT_CELLS
+    cells.iter().filter(|&&c| is_lit(c)).count() >= MIN_LIT_CELLS
 }
 
 /// Percent from the edge where the picture starts, or `None` if there's no picture in

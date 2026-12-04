@@ -116,7 +116,7 @@ pub fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
 }
 
 /// Best-effort: turn every strip off (used when a command ends).
-pub fn turn_off(strips: &mut [Configured]) {
+pub fn turn_off<'a>(strips: impl IntoIterator<Item = &'a mut Configured>) {
     for c in strips {
         let _ = c.strip.off();
     }

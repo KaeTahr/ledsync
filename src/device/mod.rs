@@ -5,8 +5,9 @@
 
 use crate::color::{power_cap, Rgb, WireMap};
 use crate::error::{Error, Result};
-use crate::protocol::{self, action, DeviceInfo, EffectStyle, Seq, MAX_LEDS, REPORT_LEN};
+use crate::protocol::{self, action, DeviceInfo, EffectStyle, InputReport, Seq};
 use crate::protocol::{BRIGHTNESS_RANGE, EFFECTS};
+use crate::protocol::{CHUNK, MAX_LEDS, REPORT_LEN};
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
@@ -45,7 +46,7 @@ enum Reply {
 trait HidIo {
     fn write_report(&mut self, report: &[u8; REPORT_LEN]) -> Result<()>;
     /// Bytes read, or 0 if nothing arrived within `timeout`.
-    fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize>;
+    fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize>;
 }
 
 /// Device paths of every connected strip.
@@ -61,7 +62,7 @@ pub struct Strip {
     /// The info reply exactly as received, or why none was usable.
     info_reply: Result<Vec<u8>>,
     wire: WireMap,
-    rx: [u8; 64],
+    rx: InputReport,
     /// How long [`Strip::request`] waits for its reply.
     reply_timeout: Duration,
 }
@@ -87,7 +88,7 @@ impl Strip {
             info: None,
             info_reply: Ok(Vec::new()),
             wire: WireMap::default(),
-            rx: [0; 64],
+            rx: [0; CHUNK],
             reply_timeout,
         };
         s.info_reply = s.read_info(info_tries);
@@ -247,7 +248,7 @@ mod tests {
         silent: usize,
         unplugged: bool,
         writes: Rc<Cell<usize>>,
-        reply: Option<[u8; 64]>,
+        reply: Option<InputReport>,
     }
 
     impl Fake {
@@ -284,14 +285,14 @@ mod tests {
             }
             // r[0] is the report number; the "RB len seq" message follows. Echo the seq.
             let seq = r[4];
-            let mut reply = [0u8; 64];
+            let mut reply = [0u8; CHUNK];
             let msg = protocol::command(seq, action::READ_INFO, &[]);
             reply[..msg.len()].copy_from_slice(&msg);
             self.reply = Some(reply);
             Ok(())
         }
 
-        fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
+        fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize> {
             match self.reply.take() {
                 Some(r) => {
                     *buf = r;

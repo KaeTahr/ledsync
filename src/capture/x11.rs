@@ -1,7 +1,7 @@
 //! Linux capture for X11: reads only the edge bands of one RandR monitor through
 //! MIT-SHM shared memory, falling back to plain GetImage (e.g. on remote displays).
 
-use super::{average_bgrx, find_monitor, Capture, Monitor};
+use super::{average_bgrx, find_monitor, Capture, Monitor, Regions};
 use crate::color::Rgb;
 use crate::error::{Context, Error, Result};
 use crate::layout::Rect;
@@ -99,8 +99,7 @@ fn attach_to_server(conn: &RustConnection, id: libc::c_int) -> Result<shm::Seg> 
 /// One set of regions read together (the LED zones, or the movie-mode probes), with its
 /// own shared-memory buffers so changing one set never disturbs the other.
 struct BandSet {
-    zones: Vec<Rect>,
-    bands: Vec<Rect>,
+    regions: Regions,
     /// Index of the band each zone lies in.
     zone_band: Vec<usize>,
     segments: Vec<Segment>,
@@ -112,8 +111,7 @@ struct BandSet {
 impl BandSet {
     fn new(shm: bool) -> Self {
         BandSet {
-            zones: Vec::new(),
-            bands: Vec::new(),
+            regions: Regions::default(),
             zone_band: Vec::new(),
             segments: Vec::new(),
             fallback: Vec::new(),
@@ -130,11 +128,12 @@ impl BandSet {
         let _ = conn.flush();
     }
 
-    fn set(&mut self, conn: &RustConnection, zones: Vec<Rect>, bands: Vec<Rect>) {
+    fn set(&mut self, conn: &RustConnection, regions: Regions) {
         self.free(conn);
+        let Regions { zones, bands } = &regions;
         self.zone_band =
             zones.iter().map(|z| bands.iter().position(|b| b.contains(z)).unwrap_or(0)).collect();
-        for b in &bands {
+        for b in bands {
             if !self.shm {
                 break;
             }
@@ -146,14 +145,13 @@ impl BandSet {
                 }
             }
         }
-        self.zones = zones;
-        self.bands = bands;
+        self.regions = regions;
     }
 
     /// Fetch every band (into its segment, or into `fallback` without SHM).
     fn grab(&mut self, conn: &RustConnection, root: Window, origin: (i16, i16)) -> Result<()> {
         self.fallback.clear();
-        for (i, b) in self.bands.iter().enumerate() {
+        for (i, b) in self.regions.bands.iter().enumerate() {
             let (x, y) = (origin.0 + b.x as i16, origin.1 + b.y as i16);
             let (w, h) = (b.w as u16, b.h as u16);
             if self.shm {
@@ -183,8 +181,8 @@ impl BandSet {
 
     /// Average every zone of the last grab into `out`.
     fn average_into(&self, out: &mut [Rgb]) {
-        for ((o, z), &bi) in out.iter_mut().zip(&self.zones).zip(&self.zone_band) {
-            let b = self.bands[bi];
+        for ((o, z), &bi) in out.iter_mut().zip(&self.regions.zones).zip(&self.zone_band) {
+            let b = self.regions.bands[bi];
             let local = Rect { x: z.x - b.x, y: z.y - b.y, w: z.w, h: z.h };
             *o = average_bgrx(self.pixels(bi), b.w as usize * 4, local);
         }
@@ -211,12 +209,12 @@ impl Capture for X11 {
         (self.monitor.w, self.monitor.h)
     }
 
-    fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
-        self.leds.set(&self.conn, zones, bands);
+    fn set_regions(&mut self, leds: Regions) {
+        self.leds.set(&self.conn, leds);
     }
 
-    fn set_probes(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
-        self.probes.set(&self.conn, zones, bands);
+    fn set_probes(&mut self, probes: Regions) {
+        self.probes.set(&self.conn, probes);
     }
 
     fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool> {
