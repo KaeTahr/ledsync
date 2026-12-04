@@ -1,4 +1,4 @@
-# ledsync settings. Changes apply the next time ledsync starts:
+# ledsync settings (format 2). Changes apply the next time ledsync starts:
 # close the "LED Sync" window, edit and save this file, then start "LED Sync" again.
 
 # What the strips do:
@@ -35,6 +35,10 @@ black_threshold = {black_threshold}
 
 # Fading between colours: 0 = instant, up to 0.95 = slow.
 smoothing = {smoothing}
+
+# Movie mode: ignore the black bars of widescreen films (top/bottom) and 4:3 video
+# (sides), so the LEDs follow the picture instead of going dark.
+movie = {movie}
 
 # --- Built-in effects (mode = "effect") ---
 [effect]

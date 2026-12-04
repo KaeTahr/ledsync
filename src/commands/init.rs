@@ -27,11 +27,21 @@ pub fn init(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// First unused backup name: `<path>.bak`, then `<path>.bak2`, `<path>.bak3`, …
+fn backup_name(path: &str) -> String {
+    let candidate = |n: u32| match n {
+        1 => format!("{path}.bak"),
+        n => format!("{path}.bak{n}"),
+    };
+    (1..).map(candidate).find(|p| !std::path::Path::new(p).exists()).expect("unbounded")
+}
+
 /// Rewrite `path` in the current commented format, keeping every setting and strip.
-/// Works without the strips connected. The old file is kept as `<path>.bak`.
+/// Works without the strips connected. The old file is kept as a new numbered backup,
+/// so earlier backups are never overwritten.
 pub fn upgrade(path: &str) -> Result<()> {
     let config = Config::load(path)?;
-    let backup = format!("{path}.bak");
+    let backup = backup_name(path);
     std::fs::copy(path, &backup).context(format!("backing up to {backup}"))?;
     config.save(path, true)?;
     println!("upgraded {path} (old version saved as {backup})");

@@ -53,9 +53,10 @@ if (-not (Test-Path $config)) {
         if ($LASTEXITCODE -ne 0) { throw 'could not create a config' }
     }
 }
-# Bring an old-format file up to the commented format once; leave current files (and any
-# notes you added to them) alone.
-if (-not (Select-String -Path $config -Pattern '^# ledsync settings' -Quiet)) {
+# Bring an older-format file up to the current commented format (adds new settings, keeps
+# your values, makes a numbered .bak). Files already in the current format are left alone.
+# Keep the marker in step with FORMAT_MARKER in src/config.rs.
+if (-not (Select-String -Path $config -Pattern '^# ledsync settings \(format 2\)' -Quiet)) {
     & $exe init $config --upgrade
     if ($LASTEXITCODE -ne 0) { throw "config problem in $config" }
 }

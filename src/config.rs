@@ -12,6 +12,9 @@ use std::path::Path;
 
 pub const DEFAULT_PATH: &str = "ledsync.toml";
 const TEMPLATE: &str = include_str!("config_template.toml");
+/// First words of a file written from the current template; `install.ps1` upgrades files
+/// that don't start with it.
+pub const FORMAT_MARKER: &str = "# ledsync settings (format 2)";
 
 /// What the strips do when ledsync starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +54,9 @@ pub struct Config {
     /// 0.0 = instant, up to 0.95 = slow fades.
     #[serde(default)]
     pub smoothing: f64,
+    /// Movie mode: find the picture inside letterbox/pillarbox bars and sync to it.
+    #[serde(default)]
+    pub movie: bool,
     #[serde(default)]
     pub effect: EffectConfig,
     #[serde(default, rename = "strip")]
@@ -246,6 +252,7 @@ impl Config {
             ("saturation_boost", val(&self.saturation_boost)?),
             ("black_threshold", val(&self.black_threshold)?),
             ("smoothing", val(&self.smoothing)?),
+            ("movie", val(&self.movie)?),
             ("effect_style", val(&e.style)?),
             ("effect_number", val(&e.number)?),
             ("effect_speed", val(&e.speed)?),
@@ -255,6 +262,11 @@ impl Config {
         #[derive(Serialize)]
         struct Strips<'a> {
             strip: &'a [StripConfig],
+        }
+        // No strips: write no strip sections at all. (`strip = []` would land inside the
+        // [effect] table above and make the file unloadable.)
+        if self.strips.is_empty() {
+            return Ok(text);
         }
         let strips =
             toml::to_string(&Strips { strip: &self.strips }).context("serialising strips")?;
@@ -366,6 +378,16 @@ mod tests {
         assert_eq!(c.controller_brightness(), 5);
         c.brightness = 100;
         assert_eq!(c.controller_brightness(), 255);
+    }
+
+    #[test]
+    fn written_file_starts_with_the_format_marker_and_keeps_movie() {
+        let mut c = Config::default();
+        assert!(!c.movie);
+        c.movie = true;
+        let text = c.to_commented_toml().unwrap();
+        assert!(text.starts_with(FORMAT_MARKER));
+        assert!(Config::parse(&text).unwrap().movie);
     }
 
     #[test]
