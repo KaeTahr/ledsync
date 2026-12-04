@@ -56,31 +56,44 @@ struct Segment {
     len: usize,
 }
 
+/// Create a SysV segment of `len` bytes, attached by us and by the X server.
+///
+/// Once `shmget` succeeds, every path marks the id for removal (so the segment goes away
+/// when both sides have detached), and every error path after `shmat` detaches it.
 fn alloc_segment(conn: &RustConnection, len: usize) -> Result<Segment> {
-    // SAFETY: standard SysV shm lifecycle; the id is marked for removal right after
-    // attaching, so the segment disappears once both we and the X server detach.
-    unsafe {
-        let id = libc::shmget(libc::IPC_PRIVATE, len, libc::IPC_CREAT | 0o600);
-        if id < 0 {
-            return Err(Error::new("shmget failed"));
-        }
-        let addr = libc::shmat(id, std::ptr::null(), 0);
-        if addr as isize == -1 {
-            libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut());
-            return Err(Error::new("shmat failed"));
-        }
-        let seg = conn.generate_id().context("X11 id")?;
-        let attached = conn
-            .shm_attach(seg, id as u32, false)
-            .context("shm attach")
-            .and_then(|c| c.check().context("shm attach"));
-        libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut());
-        if let Err(e) = attached {
-            libc::shmdt(addr);
-            return Err(e);
-        }
-        Ok(Segment { seg, addr: addr as *mut u8, len })
+    // SAFETY: plain syscall; no pointers involved.
+    let id = unsafe { libc::shmget(libc::IPC_PRIVATE, len, libc::IPC_CREAT | 0o600) };
+    if id < 0 {
+        return Err(Error::new("shmget failed"));
     }
+    // SAFETY: `id` is the segment just created; a null address lets the kernel choose.
+    let addr = unsafe { libc::shmat(id, std::ptr::null(), 0) };
+    // The X server attaches by id, so the id must stay valid until its attach is done.
+    let attached = if addr as isize == -1 {
+        Err(Error::new("shmat failed"))
+    } else {
+        attach_to_server(conn, id)
+    };
+    // SAFETY: `id` is ours; IPC_RMID with a null buffer only marks it for removal.
+    unsafe { libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut()) };
+    match attached {
+        Ok(seg) => Ok(Segment { seg, addr: addr.cast(), len }),
+        Err(e) => {
+            if addr as isize != -1 {
+                // SAFETY: `addr` came from a successful shmat and is detached only here.
+                unsafe { libc::shmdt(addr) };
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Have the X server attach segment `id`; returns the X11 name for it.
+fn attach_to_server(conn: &RustConnection, id: libc::c_int) -> Result<shm::Seg> {
+    let seg = conn.generate_id().context("X11 id")?;
+    let shmid = u32::try_from(id).context("shm id")?;
+    conn.shm_attach(seg, shmid, false).context("shm attach")?.check().context("shm attach")?;
+    Ok(seg)
 }
 
 /// One set of regions read together (the LED zones, or the movie-mode probes), with its
