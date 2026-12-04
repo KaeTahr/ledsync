@@ -68,24 +68,23 @@ fn alloc_segment(conn: &RustConnection, len: usize) -> Result<Segment> {
     }
     // SAFETY: `id` is the segment just created; a null address lets the kernel choose.
     let addr = unsafe { libc::shmat(id, std::ptr::null(), 0) };
+    if addr as isize == -1 {
+        mark_for_removal(id);
+        return Err(Error::new("shmat failed"));
+    }
     // The X server attaches by id, so the id must stay valid until its attach is done.
-    let attached = if addr as isize == -1 {
-        Err(Error::new("shmat failed"))
-    } else {
-        attach_to_server(conn, id)
-    };
+    let attached = attach_to_server(conn, id);
+    mark_for_removal(id);
+    attached.map(|seg| Segment { seg, addr: addr.cast(), len }).inspect_err(|_| {
+        // SAFETY: `addr` came from a successful shmat and is detached only here.
+        unsafe { libc::shmdt(addr) };
+    })
+}
+
+/// Mark segment `id` for removal: it goes away once everyone attached has detached.
+fn mark_for_removal(id: libc::c_int) {
     // SAFETY: `id` is ours; IPC_RMID with a null buffer only marks it for removal.
     unsafe { libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut()) };
-    match attached {
-        Ok(seg) => Ok(Segment { seg, addr: addr.cast(), len }),
-        Err(e) => {
-            if addr as isize != -1 {
-                // SAFETY: `addr` came from a successful shmat and is detached only here.
-                unsafe { libc::shmdt(addr) };
-            }
-            Err(e)
-        }
-    }
 }
 
 /// Have the X server attach segment `id`; returns the X11 name for it.
