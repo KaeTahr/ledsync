@@ -177,11 +177,13 @@ fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<()> {
 
 impl Config {
     /// Read and validate the config at `path`.
-    pub fn load(path: &str) -> Result<Config> {
-        if !Path::new(path).exists() {
-            return Err(Error::new(format!("{path} not found — run `ledsync init` to create it")));
+    pub fn load(path: impl AsRef<Path>) -> Result<Config> {
+        let path = path.as_ref();
+        let shown = path.display();
+        if !path.exists() {
+            return Err(Error::new(format!("{shown} not found — run `ledsync init` to create it")));
         }
-        Config::parse(&std::fs::read_to_string(path).context(path)?).context(path)
+        Config::parse(&std::fs::read_to_string(path).context(&shown)?).context(shown)
     }
 
     pub fn parse(text: &str) -> Result<Config> {
@@ -279,11 +281,13 @@ impl Config {
     }
 
     /// Write the commented file. Refuses to overwrite unless `overwrite`.
-    pub fn save(&self, path: &str, overwrite: bool) -> Result<()> {
-        if !overwrite && Path::new(path).exists() {
-            return Err(Error::new(format!("{path} already exists — not overwriting")));
+    pub fn save(&self, path: impl AsRef<Path>, overwrite: bool) -> Result<()> {
+        let path = path.as_ref();
+        if !overwrite && path.exists() {
+            let shown = path.display();
+            return Err(Error::new(format!("{shown} already exists — not overwriting")));
         }
-        std::fs::write(path, self.to_commented_toml()?).context(path)
+        std::fs::write(path, self.to_commented_toml()?).context(path.display())
     }
 }
 
@@ -314,7 +318,7 @@ impl StripConfig {
     }
 
     pub fn wire_map(&self) -> Result<WireMap> {
-        WireMap::parse(&self.wire_map)
+        self.wire_map.parse()
     }
 
     /// Short label for messages.

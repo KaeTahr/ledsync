@@ -13,18 +13,34 @@ pub type InputReport = [u8; CHUNK];
 /// LED indices are one byte, 1-based.
 pub const MAX_LEDS: usize = 255;
 
-/// Command codes this program is allowed to send. Deliberately excludes 0x81
-/// (writeDeviceInfo) and 0x95 (setLampsAmount): those change the strip's configuration.
-/// SET_BRIGHTNESS changes a level the controller keeps (and reports in its info reply),
+/// The commands this program can send. There is deliberately no way to express 0x81
+/// (writeDeviceInfo) or 0x95 (setLampsAmount): those change the strip's configuration.
+/// SetBrightness changes a level the controller keeps (and reports in its info reply),
 /// but it's harmless and reversible: sending it again sets it back.
-pub mod action {
-    pub const SYNC_SCREEN: u8 = 0x80;
-    pub const READ_INFO: u8 = 0x82;
-    pub const SET_LED_EFFECT: u8 = 0x85;
-    pub const SET_SECTION: u8 = 0x86;
-    pub const SET_BRIGHTNESS: u8 = 0x87;
-    pub const SET_EFFECT_SPEED: u8 = 0x8A;
-    pub const SET_OPEN_URL: u8 = 0x93;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    SyncScreen,
+    ReadInfo,
+    SetLedEffect,
+    SetSection,
+    SetBrightness,
+    SetEffectSpeed,
+    SetOpenUrl,
+}
+
+impl Action {
+    /// The command byte on the wire.
+    pub fn code(self) -> u8 {
+        match self {
+            Action::SyncScreen => 0x80,
+            Action::ReadInfo => 0x82,
+            Action::SetLedEffect => 0x85,
+            Action::SetSection => 0x86,
+            Action::SetBrightness => 0x87,
+            Action::SetEffectSpeed => 0x8A,
+            Action::SetOpenUrl => 0x93,
+        }
+    }
 }
 
 /// Brightness levels the controller accepts (SyncLight never goes below 5).
@@ -93,11 +109,11 @@ fn finish(mut m: Vec<u8>) -> Vec<u8> {
 }
 
 /// Short "RB" command: `R B len seq action payload… checksum`.
-pub fn command(seq: u8, action: u8, payload: &[u8]) -> Vec<u8> {
+pub fn command(seq: u8, action: Action, payload: &[u8]) -> Vec<u8> {
     let len = 6 + payload.len();
     assert!(len <= 255, "RB command too long");
     let mut m = Vec::with_capacity(len);
-    m.extend_from_slice(&[b'R', b'B', len as u8, seq, action]);
+    m.extend_from_slice(&[b'R', b'B', len as u8, seq, action.code()]);
     m.extend_from_slice(payload);
     finish(m)
 }
@@ -108,7 +124,7 @@ pub fn sync_frame(seq: u8, groups: &[Group]) -> Vec<u8> {
     let mut m = Vec::with_capacity(len);
     m.extend_from_slice(b"SC");
     m.extend_from_slice(&(len as u16).to_be_bytes());
-    m.extend_from_slice(&[seq, action::SYNC_SCREEN]);
+    m.extend_from_slice(&[seq, Action::SyncScreen.code()]);
     push_groups(&mut m, groups);
     finish(m)
 }
@@ -120,7 +136,7 @@ pub fn section_commands(seq: &mut Seq, groups: &[Group]) -> Vec<Vec<u8>> {
         .map(|chunk| {
             let mut payload = Vec::with_capacity(chunk.len() * 5);
             push_groups(&mut payload, chunk);
-            command(seq.next_id(), action::SET_SECTION, &payload)
+            command(seq.next_id(), Action::SetSection, &payload)
         })
         .collect()
 }
@@ -200,7 +216,7 @@ mod tests {
 
     #[test]
     fn command_layout() {
-        let m = command(2, action::READ_INFO, &[]);
+        let m = command(2, Action::ReadInfo, &[]);
         let sum = (b'R' as u32 + b'B' as u32 + 6 + 2 + 0x82) as u8;
         assert_eq!(m, vec![b'R', b'B', 6, 2, 0x82, sum]);
     }
@@ -236,7 +252,7 @@ mod tests {
         let msgs = section_commands(&mut Seq::default(), &groups_from_leds(&leds));
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs[0].len(), 6 + 55);
-        assert_eq!(msgs[2][4], action::SET_SECTION);
+        assert_eq!(msgs[2][4], 0x86);
     }
 
     #[test]

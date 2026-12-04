@@ -113,6 +113,7 @@ fn pair(a: Option<u32>, b: Option<u32>) -> Option<u32> {
 }
 
 /// Tracks the bars on one monitor over time.
+#[derive(Debug)]
 pub struct Detector {
     w: u32,
     h: u32,

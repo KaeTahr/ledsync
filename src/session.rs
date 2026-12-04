@@ -1,7 +1,8 @@
 //! Finding strips and preparing them the way the config says — shared by all commands.
 //!
 //! Also makes sure only one ledsync drives the strips at a time: the first one to open
-//! them holds a lock file until it exits.
+//! them holds a lock file until it exits. Only [`open_all`] is public (developer tools
+//! use it); it takes the lock too.
 
 use crate::config::{Config, StripConfig};
 use crate::device::{self, Strip};
@@ -11,9 +12,10 @@ use std::num::NonZeroU32;
 use std::sync::OnceLock;
 
 /// A connected strip together with the config entry it was matched to.
-pub struct Configured {
-    pub cfg: StripConfig,
-    pub strip: Strip,
+#[derive(Debug)]
+pub(crate) struct Configured {
+    pub(crate) cfg: StripConfig,
+    pub(crate) strip: Strip,
 }
 
 /// Held (and locked) for the rest of the process once the strips are claimed.
@@ -91,7 +93,7 @@ fn configure(mut strip: Strip, cfg: &StripConfig, brightness: u8) -> Result<Stri
 }
 
 /// Every strip named in the config that is connected, ready to use.
-pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
+pub(crate) fn open_configured(config: &Config) -> Result<Vec<Configured>> {
     let mut pool = open_all()?;
     let brightness = config.controller_brightness();
     let mut out = Vec::new();
@@ -110,13 +112,13 @@ pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
 }
 
 /// Find a configured strip again after it dropped off (unplugged, USB reset).
-pub fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
+pub(crate) fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
     let mut pool = open_strips(device::RECONNECT_INFO_TRIES).ok()?;
     configure(take(&mut pool, cfg.uuid.as_deref())?, cfg, config.controller_brightness()).ok()
 }
 
 /// Best-effort: turn every strip off (used when a command ends).
-pub fn turn_off<'a>(strips: impl IntoIterator<Item = &'a mut Configured>) {
+pub(crate) fn turn_off<'a>(strips: impl IntoIterator<Item = &'a mut Configured>) {
     for c in strips {
         let _ = c.strip.off();
     }

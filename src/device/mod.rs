@@ -5,7 +5,7 @@
 
 use crate::color::{power_cap, Rgb, WireMap};
 use crate::error::{Error, Result};
-use crate::protocol::{self, action, DeviceInfo, EffectStyle, InputReport, Seq};
+use crate::protocol::{self, Action, DeviceInfo, EffectStyle, InputReport, Seq};
 use crate::protocol::{BRIGHTNESS_RANGE, EFFECTS};
 use crate::protocol::{CHUNK, MAX_LEDS, REPORT_LEN};
 use std::num::NonZeroU32;
@@ -67,6 +67,16 @@ pub struct Strip {
     reply_timeout: Duration,
 }
 
+impl std::fmt::Debug for Strip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Strip")
+            .field("path", &self.path)
+            .field("info", &self.info)
+            .field("wire", &self.wire)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Strip {
     /// Open the strip at `path` and read its info, asking up to `info_tries` times if no
     /// reply comes (failure to read info is not fatal).
@@ -101,7 +111,7 @@ impl Strip {
     fn read_info(&mut self, tries: NonZeroU32) -> Result<Vec<u8>> {
         let mut attempt = 1;
         loop {
-            match self.request(action::READ_INFO, &[])? {
+            match self.request(Action::ReadInfo, &[])? {
                 Reply::Answered(reply) => {
                     if attempt > 1 {
                         eprintln!("note: {} answered on attempt {attempt}", self.path);
@@ -144,7 +154,7 @@ impl Strip {
     pub fn prepare(&mut self) {
         // Best effort, like SyncLight: frames work whether or not the strip answers this,
         // and a dead strip shows up on the next frame anyway.
-        let _ = self.request(action::SET_OPEN_URL, &[0]);
+        let _ = self.request(Action::SetOpenUrl, &[0]);
     }
 
     /// Send one colour per LED, in strip order.
@@ -175,7 +185,7 @@ impl Strip {
     /// Set the controller's brightness level (clamped to 5–255). The controller keeps it.
     pub fn set_brightness(&mut self, level: u8) -> Result<()> {
         let level = level.clamp(*BRIGHTNESS_RANGE.start(), *BRIGHTNESS_RANGE.end());
-        self.setting(action::SET_BRIGHTNESS, &[level])
+        self.setting(Action::SetBrightness, &[level])
     }
 
     /// Start built-in effect `number` (1–7) of `style`; it keeps running after we exit.
@@ -183,18 +193,18 @@ impl Strip {
         if !(1..=EFFECTS).contains(&number) {
             return Err(Error::new(format!("effect number {number} is not 1–{EFFECTS}")));
         }
-        self.setting(action::SET_LED_EFFECT, &[style.code(), number - 1])
+        self.setting(Action::SetLedEffect, &[style.code(), number - 1])
     }
 
     /// Speed of animated effects, 0 (slow) – 100 (fast). The controller's own scale runs
     /// the other way (higher = slower, checked on hardware), so it's flipped here.
     pub fn set_effect_speed(&mut self, speed: u8) -> Result<()> {
-        self.setting(action::SET_EFFECT_SPEED, &[100 - speed.min(100)])
+        self.setting(Action::SetEffectSpeed, &[100 - speed.min(100)])
     }
 
     /// Send a setting command. Like SyncLight, don't require a reply; just pause so the
     /// controller can apply it before the next command.
-    fn setting(&mut self, act: u8, payload: &[u8]) -> Result<()> {
+    fn setting(&mut self, act: Action, payload: &[u8]) -> Result<()> {
         self.drain();
         let seq = self.seq.next_id();
         self.send(&protocol::command(seq, act, payload))?;
@@ -214,7 +224,7 @@ impl Strip {
 
     /// Send an "RB" command and wait for the reply carrying the same sequence id.
     /// `Err` means talking to the device failed.
-    fn request(&mut self, act: u8, payload: &[u8]) -> Result<Reply> {
+    fn request(&mut self, act: Action, payload: &[u8]) -> Result<Reply> {
         self.drain();
         let seq = self.seq.next_id();
         self.send(&protocol::command(seq, act, payload))?;
@@ -231,7 +241,8 @@ impl Strip {
         }
         let seen = other.map_or("nothing received".into(), |r| format!("last report {r:02x?}"));
         Ok(Reply::Silent(Error::new(format!(
-            "no reply to command 0x{act:02x} (seq {seq}); {seen}"
+            "no reply to command 0x{:02x} (seq {seq}); {seen}",
+            act.code()
         ))))
     }
 }
@@ -286,7 +297,7 @@ mod tests {
             // r[0] is the report number; the "RB len seq" message follows. Echo the seq.
             let seq = r[4];
             let mut reply = [0u8; CHUNK];
-            let msg = protocol::command(seq, action::READ_INFO, &[]);
+            let msg = protocol::command(seq, Action::ReadInfo, &[]);
             reply[..msg.len()].copy_from_slice(&msg);
             self.reply = Some(reply);
             Ok(())

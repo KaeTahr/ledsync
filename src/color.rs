@@ -46,6 +46,7 @@ impl ScreenFilter {
 }
 
 /// Exponential smoothing per LED: 0.0 = instant, closer to 1.0 = slower fades.
+#[derive(Debug)]
 pub struct Smoother {
     factor: f32,
     state: Vec<[f32; 3]>,
@@ -102,7 +103,7 @@ pub fn names(table: &[(&str, Rgb)]) -> String {
 }
 
 /// Scale a colour down so r+g+b ≤ 255 — keeps the USB-powered strip within its power budget.
-pub fn power_cap(c: Rgb) -> Rgb {
+pub(crate) fn power_cap(c: Rgb) -> Rgb {
     let sum: u32 = c.channels().iter().map(|&v| v as u32).sum();
     if sum <= 255 {
         return c;
@@ -121,8 +122,10 @@ impl Default for WireMap {
     }
 }
 
-impl WireMap {
-    pub fn parse(s: &str) -> Result<Self> {
+impl std::str::FromStr for WireMap {
+    type Err = Error;
+
+    fn from_str(s: &str) -> Result<Self> {
         let bad = || Error::new(format!("wire_map '{s}' must be a permutation of RGB"));
         let mut order = [0usize; 3];
         let mut seen = [false; 3];
@@ -139,7 +142,9 @@ impl WireMap {
         }
         Ok(WireMap(order))
     }
+}
 
+impl WireMap {
     pub fn apply(self, c: Rgb) -> Rgb {
         let ch = c.channels();
         Rgb::new(ch[self.0[0]], ch[self.0[1]], ch[self.0[2]])
@@ -214,11 +219,11 @@ mod tests {
 
     #[test]
     fn wire_map_reorders() {
-        let grb = WireMap::parse("grb").unwrap();
+        let grb = "grb".parse::<WireMap>().unwrap();
         assert_eq!(grb.apply(Rgb::new(1, 2, 3)), Rgb::new(2, 1, 3));
         assert_eq!(WireMap::default().apply(Rgb::new(1, 2, 3)), Rgb::new(1, 2, 3));
-        assert!(WireMap::parse("RRB").is_err());
-        assert!(WireMap::parse("RGBX").is_err());
+        assert!("RRB".parse::<WireMap>().is_err());
+        assert!("RGBX".parse::<WireMap>().is_err());
     }
 
     #[test]
