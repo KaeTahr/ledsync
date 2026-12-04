@@ -197,6 +197,7 @@ Verified on Windows 11 with 2 strips on firmware 1.9.4:
 - A second instance is refused, and a config typo is reported.
 - Movie mode finds 2.39:1 letterbox and 4:3 pillarbox bars on a test page within about
   0.6 s, follows switches between them, and holds steady on a dark desktop.
+- Restarting or signing out while sync runs turns the LEDs off.
 
 Verified on Debian 13 (X11, i3) with the same 2 strips:
 
@@ -211,10 +212,12 @@ Verified on Debian 13 (X11, i3) with the same 2 strips:
 - Movie mode finds the same letterbox and pillarbox bars as on Windows.
 - A strip unplugged mid-`run` reconnects when it's plugged back in. Sync carries on after
   suspend and resume.
+- Shutting down or rebooting while sync runs turns the LEDs off.
 
 Untested:
 
-- sign-out or shutdown while running
+- shutting down (rather than restarting) on Windows while running
+- signing out on Linux while running
 - yanking a strip on Windows
 - firmware ≤ 1.0.2
 - movie mode on real films (subtitles and player controls are only unit-tested)
@@ -238,7 +241,8 @@ src/
   device/         HID: hidapi on Windows, raw hidraw on Linux
   capture/        DXGI / X11 edge sampling
   session.rs      strip discovery, brightness, single-instance lock
-  shutdown/       stop signals: console handler on Windows, signals on Linux
+  shutdown/       stop signals: console handler and hidden end-session window on Windows,
+                  signals on Linux
   commands/       one file per subcommand
 ```
 
