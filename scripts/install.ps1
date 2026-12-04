@@ -19,10 +19,12 @@ $oldConfig = Join-Path $env:LOCALAPPDATA 'ledsync\ledsync.toml'   # earlier inst
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 # Only this user's copy matters: another user's ledsync doesn't lock this install.
+# A process that exits during the check, or whose owner can't be read (another user's,
+# without admin), doesn't count; an elevated copy of our own is caught when copying.
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $mine = Get-CimInstance Win32_Process -Filter "Name = 'ledsync.exe'" | Where-Object {
-    $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwner
-    "$($owner.Domain)\$($owner.User)" -eq $me
+    $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwner -ErrorAction SilentlyContinue
+    $owner -and $owner.ReturnValue -eq 0 -and "$($owner.Domain)\$($owner.User)" -eq $me
 }
 if ($mine) {
     Write-Host 'ledsync is running - close the LED Sync window first, then run this again.' -ForegroundColor Yellow
@@ -42,7 +44,13 @@ try {
 }
 
 New-Item -ItemType Directory -Force $dest | Out-Null
-Copy-Item (Join-Path $repo 'target\release\ledsync.exe') $exe -Force
+try {
+    Copy-Item (Join-Path $repo 'target\release\ledsync.exe') $exe -Force
+} catch {
+    Write-Host "Could not replace $exe. If LED Sync is running, close its window first, then run this again." -ForegroundColor Yellow
+    Write-Host "($($_.Exception.Message))"
+    exit 1
+}
 
 # Config: keep the installed one (your edits); seed it the first time from the earlier
 # install location if there is one, else from the repo copy, else by detecting the strips.
