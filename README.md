@@ -1,16 +1,33 @@
 # ledsync
 
-A small native replacement for the **Robobloq SyncLight** app, for its monitor LED strips
-(USB `1A86:FE07`). It runs on Windows and Linux (X11) and does what SyncLight's control
-panel does:
+**Screen-synced bias lighting for Robobloq SyncLight monitor LED strips, without the
+SyncLight app.**
 
-- **sync**: the LEDs follow the edges of the screen
-- **effect**: the strip's built-in animated or music effects
-- **preset**: a named colour, or **color**, your own RGB colour
-- **warm**: an even, warm yellowish light
-- **brightness** for all of them
+Robobloq's backlight strips (USB `1A86:FE07`) ship with SyncLight, an Electron app that
+only runs on Windows and uses several hundred megabytes of memory to colour a few dozen
+LEDs. ledsync is a small, native replacement written in Rust. It's a single program of
+about 0.6 MB for Windows and Linux (X11), and everything it does is set in one commented
+settings file.
 
-The protocol was taken from SyncLight's own code; see [PROTOCOL.md](PROTOCOL.md).
+It covers what SyncLight's control panel does:
+
+- **sync**: the LEDs follow the edges of the screen, with low latency;
+- **effect**: the strip controller's own animated and microphone-driven music effects;
+- **preset**: a named colour, or **color**, any RGB colour;
+- **warm**: an even, warm yellowish light, mixed without blue so it shows no colour
+  fringes;
+- **brightness** for all of them.
+
+How it stays light:
+- It reads only the screen edges, straight from the graphics card (DXGI Desktop
+  Duplication on Windows, MIT-SHM on X11).
+- It sends one compact USB HID frame per update.
+
+The protocol was worked out from SyncLight's own code, and the parts ledsync uses were
+confirmed on real strips. [PROTOCOL.md](PROTOCOL.md) documents it for anyone building
+their own tools.
+
+ledsync is an independent project and isn't affiliated with or endorsed by Robobloq.
 
 | Measured on Windows, 2 strips | SyncLight | ledsync (sync mode) |
 |---|---|---|
@@ -170,3 +187,9 @@ Layout: `protocol` (bytes on the wire), `color` (filters, presets, warm, power c
 `layout` (LED zones), `config` (+ `config_template.toml`), `device` (strip I/O: Windows
 hidapi / Linux hidraw), `capture` (DXGI / X11), `session` (strip discovery, brightness,
 single instance), `shutdown` (stop requests), `commands/` (one file per command).
+
+## License
+
+ledsync is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See [LICENSE](LICENSE).
