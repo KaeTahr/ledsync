@@ -40,15 +40,32 @@ fn parse_args() -> Result<Args, String> {
             }
             "--upgrade" => args.upgrade = true,
             "--pause-on-error" => args.pause_on_error = true,
+            "--help" => args.positional.push(a),
+            // A mistyped option would otherwise be taken as the settings file.
+            unknown if unknown.starts_with("--") => {
+                return Err(format!("unknown option '{unknown}'"));
+            }
             _ => args.positional.push(a),
         }
     }
     Ok(args)
 }
 
+/// Keep a shortcut's window open long enough to read an error.
+fn pause() {
+    eprintln!("\nPress Enter to close this window.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+}
+
 fn main() {
+    // Listen for Ctrl+C / closing the window before any strip is touched, so a stop during
+    // startup still ends with the LEDs off.
+    ledsync::shutdown::install();
     let args = parse_args().unwrap_or_else(|e| {
         eprint!("{e}\n\n{USAGE}");
+        // The option we didn't recognise may be a mistyped --pause-on-error, so always
+        // pause: a shortcut's window would otherwise vanish before the error is read.
+        pause();
         std::process::exit(2);
     });
     let pos = &args.positional;
@@ -77,8 +94,7 @@ fn main() {
     if let Err(e) = result {
         eprintln!("error: {e}");
         if args.pause_on_error {
-            eprintln!("\nPress Enter to close this window.");
-            let _ = std::io::stdin().read_line(&mut String::new());
+            pause();
         }
         std::process::exit(1);
     }
