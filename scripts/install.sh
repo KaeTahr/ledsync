@@ -20,7 +20,7 @@ apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 # Keep in step with FORMAT_MARKER in src/config.rs.
 format_marker='# ledsync settings (format 2)'
 
-if pgrep -x ledsync >/dev/null; then
+if pgrep -u "$(id -u)" -x ledsync >/dev/null; then
     echo 'ledsync is running - close the LED Sync window first, then run this again.' >&2
     exit 1
 fi
@@ -49,7 +49,10 @@ if [[ ! -e $config ]]; then
 fi
 # Bring an older-format file up to the current commented format (adds new settings, keeps
 # your values, makes a numbered .bak). Files already in the current format are left alone.
-if [[ $(head -n 1 "$config") != "$format_marker"* ]]; then
+# A file saved by a Windows editor may start with a byte-order mark; look past it.
+first_line=$(head -n 1 "$config")
+first_line=${first_line#$'\xef\xbb\xbf'}
+if [[ $first_line != "$format_marker"* ]]; then
     "$exe" init "$config" --upgrade
 fi
 
