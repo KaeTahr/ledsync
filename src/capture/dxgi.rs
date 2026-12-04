@@ -16,10 +16,13 @@ use windows::Win32::Graphics::Dxgi::*;
 /// Every desktop-attached output with the adapter it belongs to.
 fn outputs() -> Result<Vec<(IDXGIAdapter1, IDXGIOutput, Monitor)>> {
     let mut found = Vec::new();
-    // SAFETY (all calls below): plain COM calls on valid, reference-counted interfaces.
+    // SAFETY: plain COM call with no arguments; returns an owned interface.
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.context("DXGI factory")?;
+    // SAFETY: `factory` is a valid interface; an index past the end returns an error.
     for a in (0..).map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok()) {
+        // SAFETY: `a` is a valid adapter; an index past the end returns an error.
         for o in (0..).map_while(|j| unsafe { a.EnumOutputs(j) }.ok()) {
+            // SAFETY: `o` is a valid output; the description is returned by value.
             let d = unsafe { o.GetDesc() }.context("output description")?;
             if !d.AttachedToDesktop.as_bool() {
                 continue;
@@ -51,7 +54,7 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
         all.into_iter().find(|(_, _, m)| *m == want).ok_or("monitor disappeared")?;
     let (mut device, mut ctx) = (None, None);
     // SAFETY: out-pointers are valid locals; the adapter outlives the call.
-    unsafe {
+    let created = unsafe {
         D3D11CreateDevice(
             &adapter,
             D3D_DRIVER_TYPE_UNKNOWN,
@@ -63,8 +66,8 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
             None,
             Some(&mut ctx),
         )
-        .context("D3D11 device")?;
-    }
+    };
+    created.context("D3D11 device")?;
     let mut capture = Dxgi {
         device: device.ok_or("no D3D11 device")?,
         ctx: ctx.ok_or("no D3D11 context")?,
@@ -90,8 +93,9 @@ struct Mapped<'a> {
 }
 
 impl<'a> Mapped<'a> {
-    /// Map `tex` (a staging texture `height` rows tall) for reading.
-    fn new(ctx: &'a ID3D11DeviceContext, tex: &'a ID3D11Texture2D, height: u32) -> Result<Self> {
+    /// Map `tex`, a staging texture, for reading.
+    fn new(ctx: &'a ID3D11DeviceContext, tex: &'a ID3D11Texture2D) -> Result<Self> {
+        let (_, height) = texture_size(tex);
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
         // SAFETY: `tex` is a CPU-readable staging texture; `m` is a valid out-pointer.
         unsafe { ctx.Map(tex, 0, D3D11_MAP_READ, 0, Some(&mut m)) }
@@ -102,7 +106,8 @@ impl<'a> Mapped<'a> {
 
     /// The mapped pixels; borrowed from `self`, so they can't outlive the mapping.
     fn bytes(&self) -> &[u8] {
-        // SAFETY: while mapped, `data` points to RowPitch × height readable bytes.
+        // SAFETY: while mapped, `data` points to RowPitch × (the texture's own height)
+        // readable bytes, and `len` was computed from exactly those two values.
         unsafe { std::slice::from_raw_parts(self.data, self.len) }
     }
 }
@@ -112,6 +117,14 @@ impl Drop for Mapped<'_> {
         // SAFETY: mapped in `new`, and unmapped only here.
         unsafe { self.ctx.Unmap(self.tex, 0) };
     }
+}
+
+/// Width and height of `tex`.
+fn texture_size(tex: &ID3D11Texture2D) -> (u32, u32) {
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: `desc` is a valid local the call fills in.
+    unsafe { tex.GetDesc(&mut desc) };
+    (desc.Width, desc.Height)
 }
 
 struct Dxgi {
@@ -165,9 +178,12 @@ impl Dxgi {
         self.staging.clone().ok_or_else(|| Error::new("no staging texture"))
     }
 
-    /// Copy `bands` of `frame` into the same places in `staging`.
+    /// Copy `bands` of `frame` into the same places in `staging` (made from `frame`'s
+    /// description, so the two have the same size). A band that doesn't fit is skipped.
     fn copy_bands(&self, staging: &ID3D11Texture2D, frame: &ID3D11Texture2D, bands: &[Rect]) {
-        for b in bands {
+        let (w, h) = texture_size(staging);
+        let texture = Rect::screen(w, h);
+        for b in bands.iter().filter(|b| texture.contains(b)) {
             let src = D3D11_BOX {
                 left: b.x,
                 top: b.y,
@@ -196,7 +212,7 @@ impl Dxgi {
         if probes.is_some() {
             self.copy_bands(&staging, frame, &self.probes.bands);
         }
-        let mapped = Mapped::new(&self.ctx, &staging, self.size.1)?;
+        let mapped = Mapped::new(&self.ctx, &staging)?;
         let (buf, stride) = (mapped.bytes(), mapped.stride);
         let average = |out: &mut [Rgb], zones: &[Rect]| {
             out.iter_mut().zip(zones).for_each(|(o, z)| *o = average_bgrx(buf, stride, *z));
@@ -223,7 +239,13 @@ impl Capture for Dxgi {
     }
 
     fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool> {
+        let size_before = self.size;
         let dup = self.duplication()?;
+        if self.size != size_before {
+            // The mode changed: the regions were built for the old size. Skip this frame so
+            // the caller can see the new size() and refit first.
+            return Ok(false);
+        }
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
         let mut resource: Option<IDXGIResource> = None;
         // SAFETY: out-pointers are valid locals; a timeout of 0 never blocks.
