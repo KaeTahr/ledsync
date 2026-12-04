@@ -26,6 +26,10 @@ const MIN_LIT_CELLS: usize = 3;
 pub const PROBE_INTERVAL: Duration = Duration::from_millis(200);
 /// How long new bar sizes must hold before they're used.
 pub const HOLD: Duration = Duration::from_millis(500);
+/// When one side of a pair shows picture right at the edge but the sides keep
+/// disagreeing this long, the content isn't letterboxed any more: drop that pair's bars.
+/// Long enough for player controls (shown over a film for a few seconds) to go away.
+pub const UNSTICK: Duration = Duration::from_secs(5);
 
 /// Probe order in the sample buffer.
 const EDGES: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
@@ -119,11 +123,46 @@ pub struct Detector {
     current: Bars,
     pending: Option<(Bars, Instant)>,
     last_probe: Option<Instant>,
+    /// Since when each pair (top/bottom, left/right) has disagreed with one side lit at
+    /// the edge.
+    stuck_since: [Option<Instant>; 2],
+}
+
+/// The bar for one pair of opposite sides: their agreed size if they agree; 0 once one
+/// side has shown picture at the edge without agreement for [`UNSTICK`]; else `current`.
+fn axis(
+    stuck_since: &mut Option<Instant>,
+    (a, b): (Option<u32>, Option<u32>),
+    current: u32,
+    len: u32,
+    now: Instant,
+) -> u32 {
+    if let Some(p) = pair(a, b) {
+        *stuck_since = None;
+        return len * p / 100;
+    }
+    if current == 0 || (a != Some(0) && b != Some(0)) {
+        *stuck_since = None; // nothing to unstick, or no side shows picture at the edge
+        return current;
+    }
+    let since = *stuck_since.get_or_insert(now);
+    if now.duration_since(since) >= UNSTICK {
+        0
+    } else {
+        current
+    }
 }
 
 impl Detector {
     pub fn new(w: u32, h: u32) -> Self {
-        Detector { w, h, current: Bars::default(), pending: None, last_probe: None }
+        Detector {
+            w,
+            h,
+            current: Bars::default(),
+            pending: None,
+            last_probe: None,
+            stuck_since: [None; 2],
+        }
     }
 
     pub fn bars(&self) -> Bars {
@@ -144,9 +183,10 @@ impl Detector {
         let [top, bottom, left, right] = starts[..] else {
             return None;
         };
+        let [v_since, h_since] = &mut self.stuck_since;
         let seen = Bars {
-            vertical: pair(top, bottom).map_or(self.current.vertical, |p| self.h * p / 100),
-            horizontal: pair(left, right).map_or(self.current.horizontal, |p| self.w * p / 100),
+            vertical: axis(v_since, (top, bottom), self.current.vertical, self.h, now),
+            horizontal: axis(h_since, (left, right), self.current.horizontal, self.w, now),
         };
         if seen == self.current {
             self.pending = None;
@@ -213,6 +253,24 @@ mod tests {
         assert_eq!(bars.horizontal, 0);
         let p = bars.picture(W, H);
         assert!(p.y >= 129 && p.y <= 141 && p.y + p.h <= H - 129);
+    }
+
+    #[test]
+    fn bars_reset_after_a_film_ends_into_lopsided_content() {
+        let mut d = Detector::new(W, H);
+        let t = Instant::now();
+        assert_ne!(settle(&mut d, &render(letterbox(138)), t), Bars::default());
+        // A game: dark sky in the top 20 %, lit HUD down to the bottom edge.
+        let game = |_, y: u32| if y < H / 5 { BLACK } else { PICTURE };
+        let s = render(game);
+        let later = t + Duration::from_secs(10);
+        // Within UNSTICK the old bars stay…
+        assert_ne!(settle(&mut d, &s, later), Bars::default());
+        // …after it, plus the hold time, they're gone.
+        for i in 0..=40 {
+            d.update(&s, later + PROBE_INTERVAL * i);
+        }
+        assert_eq!(d.bars().vertical, 0);
     }
 
     #[test]
