@@ -18,18 +18,20 @@ use std::time::{Duration, Instant};
 pub const ROWS: u32 = 25;
 /// Cells per row.
 pub const CELLS: u32 = 8;
+/// Probe zones per edge; a probe pass holds this many for each of [`EDGES`], in order.
+pub const ZONES_PER_EDGE: usize = (ROWS * CELLS) as usize;
 /// A cell is lit when any channel of its average is above this.
 const LIT_LEVEL: u8 = 16;
 /// A row is picture when at least this many of its cells are lit.
 const MIN_LIT_CELLS: usize = 3;
 /// How often to probe.
-pub const PROBE_INTERVAL: Duration = Duration::from_millis(200);
+const PROBE_INTERVAL: Duration = Duration::from_millis(200);
 /// How long new bar sizes must hold before they're used.
-pub const HOLD: Duration = Duration::from_millis(500);
+const HOLD: Duration = Duration::from_millis(500);
 /// When one side of a pair shows picture right at the edge but the sides keep
 /// disagreeing this long, the content isn't letterboxed any more: drop that pair's bars.
 /// Long enough for player controls (shown over a film for a few seconds) to go away.
-pub const UNSTICK: Duration = Duration::from_secs(5);
+const UNSTICK: Duration = Duration::from_secs(5);
 
 /// Probe order in the sample buffer.
 pub const EDGES: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
@@ -37,7 +39,7 @@ pub const EDGES: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
 /// Bar thickness in pixels: `vertical` above and below the picture, `horizontal` left and
 /// right of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Bars {
+pub(crate) struct Bars {
     pub vertical: u32,
     pub horizontal: u32,
 }
@@ -54,7 +56,7 @@ impl Bars {
 pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
     // [start, end) of the r-th 1 % step of `len`.
     let step = |len: u32, r: u32| (len * r / 100, (len * (r + 1) / 100).max(len * r / 100 + 1));
-    let mut zones = Vec::with_capacity(EDGES.len() * (ROWS * CELLS) as usize);
+    let mut zones = Vec::with_capacity(EDGES.len() * ZONES_PER_EDGE);
     let mut bands = Vec::with_capacity(EDGES.len());
     for side in EDGES {
         let horizontal_edge = matches!(side, Edge::Top | Edge::Bottom);
@@ -90,7 +92,7 @@ pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
 
 /// Whether a probe cell counts as picture rather than bar.
 pub fn is_lit(c: Rgb) -> bool {
-    c.r > LIT_LEVEL || c.g > LIT_LEVEL || c.b > LIT_LEVEL
+    c.max_channel() > LIT_LEVEL
 }
 
 fn row_is_picture(cells: &[Rgb]) -> bool {
@@ -98,10 +100,10 @@ fn row_is_picture(cells: &[Rgb]) -> bool {
 }
 
 /// Percent from the edge where the picture starts, or `None` if there's no picture in
-/// reach (all dark). One edge's samples: ROWS rows of CELLS cells, outermost first.
+/// reach (all dark). One edge's samples: rows of CELLS cells, outermost first.
 fn picture_start(samples: &[Rgb]) -> Option<u32> {
     let rows: Vec<bool> = samples.chunks(CELLS as usize).map(row_is_picture).collect();
-    (0..ROWS - 1).find(|&r| rows[r as usize] && rows[r as usize + 1])
+    (0..).zip(rows.windows(2)).find(|(_, pair)| pair[0] && pair[1]).map(|(r, _)| r)
 }
 
 /// Both sides agree (within one row): the larger. Otherwise no decision.
@@ -114,7 +116,7 @@ fn pair(a: Option<u32>, b: Option<u32>) -> Option<u32> {
 
 /// Tracks the bars on one monitor over time.
 #[derive(Debug)]
-pub struct Detector {
+pub(crate) struct Detector {
     w: u32,
     h: u32,
     current: Bars,
@@ -162,6 +164,7 @@ impl Detector {
         }
     }
 
+    #[cfg(test)]
     pub fn bars(&self) -> Bars {
         self.current
     }
@@ -172,14 +175,10 @@ impl Detector {
     }
 
     /// Feed one probe pass (samples in [`probes`] order). Returns the new bars when they
-    /// change. A pass of any other size is ignored.
+    /// change.
     pub fn update(&mut self, samples: &[Rgb], now: Instant) -> Option<Bars> {
         self.last_probe = Some(now);
-        let per_edge = (ROWS * CELLS) as usize;
-        if samples.len() != EDGES.len() * per_edge {
-            return None;
-        }
-        let starts: Vec<Option<u32>> = samples.chunks(per_edge).map(picture_start).collect();
+        let starts: Vec<Option<u32>> = samples.chunks(ZONES_PER_EDGE).map(picture_start).collect();
         let [top, bottom, left, right] = starts[..] else {
             return None;
         };
@@ -237,10 +236,9 @@ mod tests {
     #[test]
     fn probes_fit_inside_their_bands() {
         let (zones, bands) = probes(W, H);
-        assert_eq!(zones.len(), (4 * ROWS * CELLS) as usize);
-        let per_edge = (ROWS * CELLS) as usize;
+        assert_eq!(zones.len(), EDGES.len() * ZONES_PER_EDGE);
         for (i, z) in zones.iter().enumerate() {
-            assert!(bands[i / per_edge].contains(z), "zone {i} {z:?}");
+            assert!(bands[i / ZONES_PER_EDGE].contains(z), "zone {i} {z:?}");
         }
     }
 
@@ -354,12 +352,14 @@ mod tests {
     }
 
     #[test]
-    fn a_probe_pass_of_the_wrong_size_is_ignored() {
-        let mut d = Detector::new(1920, 1080);
-        // One row short; only the last row there is lit, so the search reaches the end.
-        let mut short = vec![Rgb::BLACK; (EDGES.len() * (ROWS * CELLS) as usize) - 8];
-        let n = short.len();
-        short[n - 8..].fill(Rgb::new(200, 200, 200));
-        assert_eq!(d.update(&short, Instant::now()), None);
+    fn probe_passes_of_any_size_dont_panic() {
+        let full = EDGES.len() * ZONES_PER_EDGE;
+        let row = CELLS as usize;
+        for len in [0, 1, row, full - row, full + row] {
+            // Only the last row is lit, so the search runs to the end of each edge.
+            let mut samples = vec![BLACK; len];
+            samples[len.saturating_sub(row)..].fill(WHITE);
+            Detector::new(W, H).update(&samples, Instant::now());
+        }
     }
 }

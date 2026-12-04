@@ -13,7 +13,7 @@ fn main() -> Result<()> {
     let mut cap = capture::open(&display)?;
     let (w, h) = cap.size();
     let (zones, bands) = letterbox::probes(w, h);
-    let one_pixel = Rect { x: 0, y: 0, w: 1, h: 1 };
+    let one_pixel = Rect::screen(1, 1);
     cap.set_regions(Regions { zones: vec![one_pixel], bands: vec![one_pixel] });
     cap.set_probes(Regions { zones: zones.clone(), bands });
     let (mut one, mut samples) = ([Rgb::BLACK], vec![Rgb::BLACK; zones.len()]);
@@ -22,15 +22,15 @@ fn main() -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(30));
     }
     println!("{display} {w}x{h}");
-    let (rows, cells) = (letterbox::ROWS as usize, letterbox::CELLS as usize);
-    for (e, edge) in letterbox::EDGES.iter().enumerate() {
+    let (per_edge, cells) = (letterbox::ZONES_PER_EDGE, letterbox::CELLS as usize);
+    let edges = zones.chunks(per_edge).zip(samples.chunks(per_edge));
+    for (edge, (edge_zones, edge_samples)) in letterbox::EDGES.iter().zip(edges) {
         println!("-- {edge:?}: row = % from edge | zone | lit cells | brightest channel per cell");
-        for r in 0..rows {
-            let first = (e * rows + r) * cells;
-            let cells = &samples[first..first + cells];
-            let lit = cells.iter().filter(|&&c| letterbox::is_lit(c)).count();
-            let peaks: Vec<u8> = cells.iter().map(|c| c.r.max(c.g).max(c.b)).collect();
-            println!("{r:3} {:?} {lit} {peaks:?}", zones[first]);
+        let rows = edge_zones.chunks(cells).zip(edge_samples.chunks(cells));
+        for (r, (row_zones, row)) in rows.enumerate() {
+            let lit = row.iter().filter(|&&c| letterbox::is_lit(c)).count();
+            let peaks: Vec<u8> = row.iter().map(|c| c.max_channel()).collect();
+            println!("{r:3} {:?} {lit} {peaks:?}", row_zones[0]);
         }
     }
     Ok(())

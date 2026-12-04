@@ -28,6 +28,11 @@ impl Rgb {
     fn channels(self) -> [u8; 3] {
         [self.r, self.g, self.b]
     }
+
+    /// The brightest of the three channels.
+    pub fn max_channel(self) -> u8 {
+        self.r.max(self.g).max(self.b)
+    }
 }
 
 /// What SyncLight does to sampled screen colours before sending them.
