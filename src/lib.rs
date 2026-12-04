@@ -3,6 +3,9 @@
 //! Data flow for `run`: capture (screen edges) → layout zones → colour filter →
 //! device (power cap, wire order, USB HID).
 
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("ledsync supports Windows and Linux only (device, capture and shutdown backends)");
+
 pub mod capture;
 pub mod color;
 pub mod commands;

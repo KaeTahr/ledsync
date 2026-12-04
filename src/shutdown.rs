@@ -59,7 +59,7 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod platform {
     use super::STOP;
     use std::sync::atomic::Ordering;
