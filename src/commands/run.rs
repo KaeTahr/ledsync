@@ -6,6 +6,7 @@ use crate::color::{Rgb, ScreenFilter, Smoother};
 use crate::config::Config;
 use crate::error::Result;
 use crate::layout::Rect;
+use crate::letterbox::{self, Detector};
 use crate::session::{self, Configured};
 use std::time::{Duration, Instant};
 
@@ -26,6 +27,12 @@ impl Backoff {
     }
 }
 
+/// Movie mode state for one monitor: the bar detector and its probe samples.
+struct Movie {
+    detector: Detector,
+    samples: Vec<Rgb>,
+}
+
 /// One strip with its monitor capture and per-frame buffers.
 struct Synced {
     target: Configured,
@@ -39,16 +46,17 @@ struct Synced {
     strip_errors: Backoff,
     /// Monitor size the zones were computed for.
     size: (u32, u32),
+    movie: Option<Movie>,
 }
 
 impl Synced {
-    fn new(target: Configured, smoothing: f32) -> Result<Self> {
+    fn new(target: Configured, config: &Config) -> Result<Self> {
         let capture = capture::open(&target.cfg.display)?;
         let n = target.cfg.layout().led_count() as usize;
         let mut s = Synced {
             target,
             capture,
-            smoother: Smoother::new(smoothing, n),
+            smoother: Smoother::new(config.smoothing as f32, n),
             sampled: vec![Rgb::BLACK; n],
             leds: Vec::with_capacity(n),
             sent: Vec::new(),
@@ -56,29 +64,75 @@ impl Synced {
             capture_errors: Backoff(Instant::now()),
             strip_errors: Backoff(Instant::now()),
             size: (0, 0),
+            movie: config
+                .movie
+                .then(|| Movie { detector: Detector::new(0, 0), samples: Vec::new() }),
         };
         s.fit_to_monitor();
         Ok(s)
     }
 
-    /// (Re)compute the LED zones for the monitor's current size.
+    /// (Re)compute everything that depends on the monitor's size: the LED zones (around
+    /// the whole screen to start with) and, in movie mode, the probes and the detector.
     fn fit_to_monitor(&mut self) {
-        let layout = self.target.cfg.layout();
         let (w, h) = self.capture.size();
-        let screen = Rect::screen(w, h);
-        self.capture.set_regions(layout.zones(screen), layout.bands(screen));
         self.size = (w, h);
+        if let Some(movie) = &mut self.movie {
+            let (zones, bands) = letterbox::probes(w, h);
+            movie.samples = vec![Rgb::BLACK; zones.len()];
+            movie.detector = Detector::new(w, h);
+            self.capture.set_probes(zones, bands);
+        }
+        self.lay_out(Rect::screen(w, h));
         let (name, display) = (self.target.cfg.name(), &self.target.cfg.display);
-        println!("strip {name} ← monitor {display} ({w}x{h}, {} LEDs)", layout.led_count());
+        let leds = self.target.cfg.layout().led_count();
+        println!("strip {name} ← monitor {display} ({w}x{h}, {leds} LEDs)");
     }
 
-    fn tick(&mut self, config: &Config, filter: &ScreenFilter) {
-        if let Err(e) = self.capture.sample(&mut self.sampled, None) {
-            if self.capture_errors.ready() {
+    /// Put the LED zones around `area`: the whole screen, or the picture inside bars.
+    fn lay_out(&mut self, area: Rect) {
+        let layout = self.target.cfg.layout();
+        self.capture.set_regions(layout.zones(area), layout.bands(area));
+    }
+
+    /// Sample the screen, probing for black bars too when movie mode wants a probe.
+    fn sample(&mut self) {
+        let now = Instant::now();
+        let probe = self.movie.as_mut().filter(|m| m.detector.due(now));
+        let probing = probe.is_some();
+        let result = match probe {
+            Some(m) => self.capture.sample(&mut self.sampled, Some(&mut m.samples)),
+            None => self.capture.sample(&mut self.sampled, None),
+        };
+        match result {
+            // Only a real new frame feeds the detector, so a static screen doesn't
+            // count towards the hold time.
+            Ok(true) if probing => self.update_bars(now),
+            Ok(_) => {}
+            Err(e) if self.capture_errors.ready() => {
                 eprintln!("capture ({}): {e}", self.target.cfg.display);
                 self.capture_errors.wait();
             }
+            Err(_) => {}
         }
+    }
+
+    /// Feed the latest probe pass to the detector; re-lay the LEDs when the bars change.
+    fn update_bars(&mut self, now: Instant) {
+        let Some(movie) = &mut self.movie else { return };
+        let Some(bars) = movie.detector.update(&movie.samples, now) else { return };
+        let (w, h) = self.size;
+        println!(
+            "{} bars: top/bottom {}%, left/right {}%",
+            self.target.cfg.display,
+            bars.vertical * 100 / h.max(1),
+            bars.horizontal * 100 / w.max(1)
+        );
+        self.lay_out(bars.picture(w, h));
+    }
+
+    fn tick(&mut self, config: &Config, filter: &ScreenFilter) {
+        self.sample();
         if self.capture.size() != self.size {
             self.fit_to_monitor(); // resolution changed mid-run
         }
@@ -111,9 +165,10 @@ pub fn sync(config: &Config, limit: Option<Duration>) -> Result<()> {
     let filter = config.screen_filter();
     let mut synced = session::open_configured(config)?
         .into_iter()
-        .map(|t| Synced::new(t, config.smoothing as f32))
+        .map(|t| Synced::new(t, config))
         .collect::<Result<Vec<_>>>()?;
-    println!("syncing at {} fps — close this window or press Ctrl+C to stop", config.fps);
+    let movie = if config.movie { ", movie mode" } else { "" };
+    println!("syncing at {} fps{movie} — close this window or press Ctrl+C to stop", config.fps);
     let result = frame_loop(config.fps, limit, |_| {
         synced.iter_mut().for_each(|s| s.tick(config, &filter));
         Ok(())
