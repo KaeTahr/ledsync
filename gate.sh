@@ -20,7 +20,8 @@ step() {
 
 step 'fmt' cargo fmt --check
 step 'clippy (linux)' cargo clippy --all-targets -q -- -D warnings
-if ! rustup target list --installed | grep -qx x86_64-pc-windows-msvc; then
+targets=$(rustup target list --installed)
+if ! grep -qx x86_64-pc-windows-msvc <<<"$targets"; then
     echo 'GATE FAILED: the Windows target is missing: rustup target add x86_64-pc-windows-msvc' >&2
     exit 1
 fi
