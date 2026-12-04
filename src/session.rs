@@ -41,10 +41,15 @@ fn claim() -> Result<()> {
 
 /// Open every connected strip, in a stable order (the indices `ledsync list` shows).
 pub fn open_all() -> Result<Vec<Strip>> {
+    open_strips(device::STARTUP_INFO_TRIES)
+}
+
+/// [`open_all`], asking each strip for its info up to `info_tries` times.
+fn open_strips(info_tries: u32) -> Result<Vec<Strip>> {
     claim()?;
     let mut strips = Vec::new();
     for path in device::list_paths()? {
-        match Strip::open(&path) {
+        match Strip::open(&path, info_tries) {
             Ok(s) => strips.push(s),
             Err(e) => eprintln!("warning: {e}"),
         }
@@ -104,8 +109,9 @@ pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
 }
 
 /// Find a configured strip again after it dropped off (unplugged, USB reset).
+/// One info try per strip: the sync loop waits for this, so a silent strip mustn't stall it.
 pub fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
-    let mut pool = open_all().ok()?;
+    let mut pool = open_strips(1).ok()?;
     configure(take(&mut pool, cfg.uuid.as_deref())?, cfg, config.controller_brightness()).ok()
 }
 

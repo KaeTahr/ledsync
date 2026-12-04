@@ -19,8 +19,10 @@ mod windows;
 use windows as backend;
 
 const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
-/// Tries for the info request before a strip counts as unreadable.
-const INFO_ATTEMPTS: u32 = 3;
+/// Info-request tries when strips are first opened: twice, on the first run after a boot,
+/// neither strip answered the first request (cause unknown). Reconnects use one try so a
+/// silent strip can't stall the others' frames.
+pub const STARTUP_INFO_TRIES: u32 = 3;
 /// Pause between 0x86 commands on old firmware, as SyncLight does.
 const SECTION_GAP: Duration = Duration::from_millis(20);
 /// Pause after a setting command (effect, brightness, speed); SyncLight uses 20–80 ms.
@@ -50,8 +52,9 @@ pub struct Strip {
 }
 
 impl Strip {
-    /// Open the strip at `path` and read its info (failure to read info is not fatal).
-    pub fn open(path: &str) -> Result<Strip> {
+    /// Open the strip at `path` and read its info, asking up to `info_tries` times if no
+    /// reply comes (failure to read info is not fatal).
+    pub fn open(path: &str, info_tries: u32) -> Result<Strip> {
         let mut s = Strip {
             io: backend::open(path)?,
             seq: Seq::default(),
@@ -61,25 +64,25 @@ impl Strip {
             wire: WireMap::default(),
             rx: [0; 64],
         };
-        s.info_reply = s.read_info();
+        s.info_reply = s.read_info(info_tries);
         s.info = s.info_reply.as_deref().ok().and_then(protocol::parse_info);
         Ok(s)
     }
 
-    /// Ask for the info reply, retrying when none comes: twice, on the first run after a
-    /// boot, neither strip answered the first request (cause unknown).
-    fn read_info(&mut self) -> Result<Vec<u8>> {
-        let mut result = self.request(action::READ_INFO, &[]);
-        for attempt in 2..=INFO_ATTEMPTS {
-            if result.is_ok() {
+    /// Ask for the info reply, up to `tries` times while none comes. A failure to talk to
+    /// the device at all is returned at once.
+    fn read_info(&mut self, tries: u32) -> Result<Vec<u8>> {
+        let mut answer = self.request(action::READ_INFO, &[])?;
+        for attempt in 2..=tries {
+            if answer.is_ok() {
                 break;
             }
-            result = self.request(action::READ_INFO, &[]);
-            if result.is_ok() {
+            answer = self.request(action::READ_INFO, &[])?;
+            if answer.is_ok() {
                 eprintln!("note: {} answered on attempt {attempt}", self.path);
             }
         }
-        result
+        answer
     }
 
     pub fn path(&self) -> &str {
@@ -179,7 +182,8 @@ impl Strip {
     }
 
     /// Send an "RB" command and wait for the reply carrying the same sequence id.
-    fn request(&mut self, act: u8, payload: &[u8]) -> Result<Vec<u8>> {
+    /// `Err` means talking to the device failed; `Ok(Err)` means it didn't answer in time.
+    fn request(&mut self, act: u8, payload: &[u8]) -> Result<Result<Vec<u8>>> {
         self.drain();
         let seq = self.seq.next_id();
         self.send(&protocol::command(seq, act, payload))?;
@@ -188,14 +192,14 @@ impl Strip {
         while Instant::now() < deadline {
             let n = self.io.read_report(&mut self.rx, Duration::from_millis(50))?;
             if n >= 4 && &self.rx[..2] == b"RB" && self.rx[3] == seq {
-                return Ok(self.rx[..n].to_vec());
+                return Ok(Ok(self.rx[..n].to_vec()));
             }
             if n > 0 {
                 other = Some(self.rx[..n].to_vec());
             }
         }
         let seen = other.map_or("nothing received".into(), |r| format!("last report {r:02x?}"));
-        Err(Error::new(format!("no reply to command 0x{act:02x} (seq {seq}); {seen}")))
+        Ok(Err(Error::new(format!("no reply to command 0x{act:02x} (seq {seq}); {seen}"))))
     }
 }
 
@@ -204,13 +208,20 @@ mod tests {
     use super::*;
 
     /// A strip that ignores its first `deaf` requests, then answers info requests.
+    /// With `gone`, every write fails, as for an unplugged strip.
     struct Flaky {
         deaf: usize,
+        gone: bool,
+        writes: std::rc::Rc<std::cell::Cell<usize>>,
         reply: Option<[u8; 64]>,
     }
 
     impl HidIo for Flaky {
         fn write_report(&mut self, r: &[u8; REPORT_LEN]) -> Result<()> {
+            self.writes.set(self.writes.get() + 1);
+            if self.gone {
+                return Err(Error::new("hidraw write: No such device"));
+            }
             if self.deaf > 0 {
                 self.deaf -= 1;
                 return Ok(());
@@ -222,30 +233,47 @@ mod tests {
             Ok(())
         }
 
-        fn read_report(&mut self, buf: &mut [u8; 64], _: Duration) -> Result<usize> {
-            Ok(self.reply.take().map_or(0, |r| {
-                *buf = r;
-                64
-            }))
+        fn read_report(&mut self, buf: &mut [u8; 64], timeout: Duration) -> Result<usize> {
+            match self.reply.take() {
+                Some(r) => {
+                    *buf = r;
+                    Ok(64)
+                }
+                None => {
+                    std::thread::sleep(timeout); // like a real device: wait, don't spin
+                    Ok(0)
+                }
+            }
         }
     }
 
-    fn strip(deaf: usize) -> Strip {
-        Strip {
-            io: Box::new(Flaky { deaf, reply: None }),
+    /// A fake strip, and a counter of the reports written to it.
+    fn strip(deaf: usize, gone: bool) -> (Strip, std::rc::Rc<std::cell::Cell<usize>>) {
+        let writes = std::rc::Rc::default();
+        let io = Flaky { deaf, gone, writes: std::rc::Rc::clone(&writes), reply: None };
+        let s = Strip {
+            io: Box::new(io),
             seq: Seq::default(),
             path: "test".into(),
             info: None,
             info_reply: Ok(Vec::new()),
             wire: WireMap::default(),
             rx: [0; 64],
-        }
+        };
+        (s, writes)
     }
 
     #[test]
-    fn info_retries_until_a_reply() {
-        assert!(strip(0).read_info().is_ok());
-        assert!(strip(2).read_info().is_ok());
-        assert!(strip(3).read_info().is_err());
+    fn info_retries_only_while_no_reply_comes() {
+        assert!(strip(0, false).0.read_info(1).is_ok());
+        assert!(strip(1, false).0.read_info(2).is_ok());
+        assert!(strip(1, false).0.read_info(1).is_err());
+    }
+
+    #[test]
+    fn info_gives_up_at_once_when_the_strip_is_gone() {
+        let (mut s, writes) = strip(0, true);
+        assert!(s.read_info(3).is_err());
+        assert_eq!(writes.get(), 1);
     }
 }
