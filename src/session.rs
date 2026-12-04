@@ -78,7 +78,7 @@ fn take(pool: &mut Vec<Strip>, uuid: Option<&str>) -> Option<Strip> {
 /// Apply a config entry to a strip: handshake, wire order, controller brightness.
 /// Brightness must be set before frames are sent — it only applies to later frames.
 fn configure(mut strip: Strip, cfg: &StripConfig, brightness: u8) -> Result<Strip> {
-    strip.set_wire_map(cfg.wire_map()?);
+    strip.set_wire_map(cfg.wire_map);
     strip.prepare();
     strip.set_brightness(brightness)?;
     let configured = cfg.layout().led_count() as usize;

@@ -12,6 +12,12 @@ pub struct Rgb {
     pub b: u8,
 }
 
+impl From<[u8; 3]> for Rgb {
+    fn from([r, g, b]: [u8; 3]) -> Self {
+        Rgb::new(r, g, b)
+    }
+}
+
 impl Rgb {
     pub const BLACK: Rgb = Rgb::new(0, 0, 0);
 
@@ -112,9 +118,25 @@ pub(crate) fn power_cap(c: Rgb) -> Rgb {
     Rgb::new(scale(c.r), scale(c.g), scale(c.b))
 }
 
-/// Byte order the strip's LEDs expect, e.g. "RGB" or "GRB".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Byte order the strip's LEDs expect, e.g. "RGB" or "GRB". Read from and written to the
+/// settings file as that text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct WireMap([usize; 3]);
+
+impl TryFrom<String> for WireMap {
+    type Error = Error;
+
+    fn try_from(s: String) -> Result<Self> {
+        s.parse()
+    }
+}
+
+impl From<WireMap> for String {
+    fn from(w: WireMap) -> String {
+        w.0.iter().map(|&i| ['R', 'G', 'B'][i]).collect()
+    }
+}
 
 impl Default for WireMap {
     fn default() -> Self {
@@ -224,6 +246,7 @@ mod tests {
         assert_eq!(WireMap::default().apply(Rgb::new(1, 2, 3)), Rgb::new(1, 2, 3));
         assert!("RRB".parse::<WireMap>().is_err());
         assert!("RGBX".parse::<WireMap>().is_err());
+        assert_eq!(String::from(grb), "GRB");
     }
 
     #[test]

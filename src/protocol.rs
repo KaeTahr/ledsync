@@ -48,6 +48,38 @@ pub const BRIGHTNESS_RANGE: std::ops::RangeInclusive<u8> = 5..=255;
 /// Built-in effects per style, numbered 0..EFFECTS on the wire.
 pub const EFFECTS: u8 = 7;
 
+/// A built-in effect, 1–[`EFFECTS`] as users count them (0-based on the wire).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct EffectNumber(u8);
+
+impl EffectNumber {
+    pub const FIRST: EffectNumber = EffectNumber(1);
+
+    /// Effect index byte sent with SET_LED_EFFECT.
+    pub fn code(self) -> u8 {
+        self.0 - 1
+    }
+}
+
+impl TryFrom<u8> for EffectNumber {
+    type Error = String;
+
+    fn try_from(n: u8) -> Result<Self, String> {
+        if (1..=EFFECTS).contains(&n) {
+            Ok(EffectNumber(n))
+        } else {
+            Err(format!("effect number {n} must be 1–{EFFECTS}"))
+        }
+    }
+}
+
+impl From<EffectNumber> for u8 {
+    fn from(n: EffectNumber) -> u8 {
+        n.0
+    }
+}
+
 /// The controller's two families of built-in effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -271,6 +303,14 @@ mod tests {
         assert_eq!((i.brightness, i.version), (0x72, (1, 9, 4)));
         assert!(i.supports_sync_frame());
         assert!(parse_info(&r[..10]).is_none());
+    }
+
+    #[test]
+    fn effect_numbers_are_one_to_seven_and_zero_based_on_the_wire() {
+        assert_eq!(EffectNumber::try_from(1).map(EffectNumber::code), Ok(0));
+        assert_eq!(EffectNumber::try_from(7).map(EffectNumber::code), Ok(6));
+        assert!(EffectNumber::try_from(0).is_err());
+        assert!(EffectNumber::try_from(8).is_err());
     }
 
     #[test]

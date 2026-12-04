@@ -6,7 +6,7 @@
 use crate::color::{self, Rgb, ScreenFilter, WireMap, PRESETS, WARM};
 use crate::error::{Context, Error, Result};
 use crate::layout::Layout;
-use crate::protocol::{EffectStyle, BRIGHTNESS_RANGE, EFFECTS};
+use crate::protocol::{EffectNumber, EffectStyle, BRIGHTNESS_RANGE};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -72,7 +72,7 @@ pub struct EffectConfig {
     pub style: EffectStyle,
     /// 1–7.
     #[serde(default = "defaults::number")]
-    pub number: u8,
+    pub number: EffectNumber,
     /// 0 = slow … 100 = fast.
     #[serde(default = "defaults::speed")]
     pub speed: u8,
@@ -94,8 +94,8 @@ pub struct StripConfig {
     /// The strip runs the other way round.
     #[serde(default)]
     pub reverse: bool,
-    #[serde(default = "defaults::wire_map")]
-    pub wire_map: String,
+    #[serde(default)]
+    pub wire_map: WireMap,
     /// How far into the screen each LED looks (0.1 = 10 %).
     #[serde(default = "defaults::depth")]
     pub depth: f64,
@@ -103,7 +103,7 @@ pub struct StripConfig {
 
 mod defaults {
     use super::Mode;
-    use crate::protocol::EffectStyle;
+    use crate::protocol::{EffectNumber, EffectStyle};
 
     pub fn mode() -> Mode {
         Mode::Sync
@@ -132,17 +132,14 @@ mod defaults {
     pub fn style() -> EffectStyle {
         EffectStyle::Animated
     }
-    pub fn number() -> u8 {
-        1
+    pub fn number() -> EffectNumber {
+        EffectNumber::FIRST
     }
     pub fn speed() -> u8 {
         50
     }
     pub fn display() -> String {
         "primary".into()
-    }
-    pub fn wire_map() -> String {
-        "RGB".into()
     }
     pub fn depth() -> f64 {
         0.1
@@ -203,9 +200,6 @@ impl Config {
         check((0.0..=0.95).contains(&self.smoothing), || {
             format!("smoothing = {} must be 0–0.95", self.smoothing)
         })?;
-        check((1..=EFFECTS).contains(&self.effect.number), || {
-            format!("[effect] number = {} must be 1–{EFFECTS}", self.effect.number)
-        })?;
         check(self.effect.speed <= 100, || {
             format!("[effect] speed = {} must be 0–100", self.effect.speed)
         })?;
@@ -214,8 +208,7 @@ impl Config {
         })?;
         check(color::lookup(WARM, &self.warm).is_some(), || {
             format!("warm = \"{}\" must be one of: {}", self.warm, color::names(WARM))
-        })?;
-        self.strips.iter().try_for_each(|s| s.wire_map().map(drop))
+        })
     }
 
     /// `brightness` (1–100 %) as the controller's 5–255 level.
@@ -228,7 +221,7 @@ impl Config {
     pub fn static_color(&self) -> Option<Rgb> {
         match self.mode {
             Mode::Preset => color::lookup(PRESETS, &self.preset),
-            Mode::Color => Some(Rgb::new(self.color[0], self.color[1], self.color[2])),
+            Mode::Color => Some(Rgb::from(self.color)),
             Mode::Warm => color::lookup(WARM, &self.warm),
             Mode::Sync | Mode::Effect | Mode::Off => None,
         }
@@ -301,7 +294,7 @@ impl StripConfig {
             right,
             bottom: 0,
             reverse: false,
-            wire_map: defaults::wire_map(),
+            wire_map: WireMap::default(),
             depth: defaults::depth(),
         }
     }
@@ -315,10 +308,6 @@ impl StripConfig {
             reverse: self.reverse,
             depth: self.depth as f32,
         }
-    }
-
-    pub fn wire_map(&self) -> Result<WireMap> {
-        self.wire_map.parse()
     }
 
     /// Short label for messages.
@@ -339,7 +328,7 @@ mod tests {
         assert_eq!((c.fps, c.mode, c.brightness), (25, Mode::Sync, 50));
         assert_eq!(c.effect, EffectConfig::default());
         let s = &c.strips[0];
-        assert_eq!((s.display.as_str(), s.wire_map.as_str(), s.bottom), ("primary", "RGB", 0));
+        assert_eq!((s.display.as_str(), s.wire_map, s.bottom), ("primary", WireMap::default(), 0));
         assert_eq!(s.layout().led_count(), 54);
     }
 

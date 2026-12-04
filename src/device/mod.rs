@@ -6,7 +6,7 @@
 use crate::color::{power_cap, Rgb, WireMap};
 use crate::error::{Error, Result};
 use crate::protocol::{self, Action, DeviceInfo, EffectStyle, InputReport, Seq};
-use crate::protocol::{BRIGHTNESS_RANGE, EFFECTS};
+use crate::protocol::{EffectNumber, BRIGHTNESS_RANGE};
 use crate::protocol::{CHUNK, MAX_LEDS, REPORT_LEN};
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -188,12 +188,9 @@ impl Strip {
         self.setting(Action::SetBrightness, &[level])
     }
 
-    /// Start built-in effect `number` (1–7) of `style`; it keeps running after we exit.
-    pub fn set_effect(&mut self, style: EffectStyle, number: u8) -> Result<()> {
-        if !(1..=EFFECTS).contains(&number) {
-            return Err(Error::new(format!("effect number {number} is not 1–{EFFECTS}")));
-        }
-        self.setting(Action::SetLedEffect, &[style.code(), number - 1])
+    /// Start built-in effect `number` of `style`; it keeps running after we exit.
+    pub fn set_effect(&mut self, style: EffectStyle, number: EffectNumber) -> Result<()> {
+        self.setting(Action::SetLedEffect, &[style.code(), number.code()])
     }
 
     /// Speed of animated effects, 0 (slow) – 100 (fast). The controller's own scale runs

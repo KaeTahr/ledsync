@@ -12,7 +12,7 @@
 use ledsync::color::Rgb;
 use ledsync::device::Strip;
 use ledsync::error::{Error, Result};
-use ledsync::protocol::EffectStyle;
+use ledsync::protocol::{EffectNumber, EffectStyle};
 use ledsync::session;
 
 fn num<T: std::str::FromStr>(args: &[String], i: usize, what: &str) -> Result<T> {
@@ -51,7 +51,7 @@ fn main() -> Result<()> {
                 Some("music") => EffectStyle::Music,
                 _ => return Err(Error::new("style must be animated or music")),
             };
-            let number: u8 = num(&args, 2, "effect number")?;
+            let number = EffectNumber::try_from(num::<u8>(&args, 2, "effect number")?)?;
             each(&args, 3, |s| s.set_effect(style, number))
         }
         Some("speed") => {
