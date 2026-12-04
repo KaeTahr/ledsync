@@ -237,7 +237,7 @@ src/
   device/         HID: hidapi on Windows, raw hidraw on Linux
   capture/        DXGI / X11 edge sampling
   session.rs      strip discovery, brightness, single-instance lock
-  shutdown.rs     stop signals
+  shutdown/       stop signals: console handler on Windows, signals on Linux
   commands/       one file per subcommand
 ```
 
