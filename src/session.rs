@@ -7,6 +7,7 @@ use crate::config::{Config, StripConfig};
 use crate::device::{self, Strip};
 use crate::error::{Context, Error, Result};
 use std::fs::{File, OpenOptions, TryLockError};
+use std::num::NonZeroU32;
 use std::sync::OnceLock;
 
 /// A connected strip together with the config entry it was matched to.
@@ -45,7 +46,7 @@ pub fn open_all() -> Result<Vec<Strip>> {
 }
 
 /// [`open_all`], asking each strip for its info up to `info_tries` times.
-fn open_strips(info_tries: u32) -> Result<Vec<Strip>> {
+fn open_strips(info_tries: NonZeroU32) -> Result<Vec<Strip>> {
     claim()?;
     let mut strips = Vec::new();
     for path in device::list_paths()? {
@@ -109,9 +110,8 @@ pub fn open_configured(config: &Config) -> Result<Vec<Configured>> {
 }
 
 /// Find a configured strip again after it dropped off (unplugged, USB reset).
-/// One info try per strip: the sync loop waits for this, so a silent strip mustn't stall it.
 pub fn reconnect(config: &Config, cfg: &StripConfig) -> Option<Strip> {
-    let mut pool = open_strips(1).ok()?;
+    let mut pool = open_strips(device::RECONNECT_INFO_TRIES).ok()?;
     configure(take(&mut pool, cfg.uuid.as_deref())?, cfg, config.controller_brightness()).ok()
 }
 
