@@ -172,10 +172,13 @@ impl Detector {
     }
 
     /// Feed one probe pass (samples in [`probes`] order). Returns the new bars when they
-    /// change.
+    /// change. A pass of any other size is ignored.
     pub fn update(&mut self, samples: &[Rgb], now: Instant) -> Option<Bars> {
         self.last_probe = Some(now);
         let per_edge = (ROWS * CELLS) as usize;
+        if samples.len() != EDGES.len() * per_edge {
+            return None;
+        }
         let starts: Vec<Option<u32>> = samples.chunks(per_edge).map(picture_start).collect();
         let [top, bottom, left, right] = starts[..] else {
             return None;
@@ -348,5 +351,15 @@ mod tests {
         d.update(&render(|_, _| PICTURE), t);
         assert!(!d.due(t + Duration::from_millis(100)));
         assert!(d.due(t + PROBE_INTERVAL));
+    }
+
+    #[test]
+    fn a_probe_pass_of_the_wrong_size_is_ignored() {
+        let mut d = Detector::new(1920, 1080);
+        // One row short; only the last row there is lit, so the search reaches the end.
+        let mut short = vec![Rgb::BLACK; (EDGES.len() * (ROWS * CELLS) as usize) - 8];
+        let n = short.len();
+        short[n - 8..].fill(Rgb::new(200, 200, 200));
+        assert_eq!(d.update(&short, Instant::now()), None);
     }
 }

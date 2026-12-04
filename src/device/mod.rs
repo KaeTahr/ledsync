@@ -309,7 +309,7 @@ mod tests {
             match self.reply.take() {
                 Some(r) => {
                     *buf = r;
-                    Ok(64)
+                    Ok(r.len())
                 }
                 None => {
                     std::thread::sleep(timeout); // like a real device: wait, don't spin

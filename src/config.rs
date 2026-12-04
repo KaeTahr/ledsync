@@ -14,7 +14,8 @@ pub const DEFAULT_PATH: &str = "ledsync.toml";
 /// Frame rates `fps` may be set to.
 pub const FPS_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 const TEMPLATE: &str = include_str!("config_template.toml");
-/// First words of a file written from the current template.
+/// First words of a file written from the current template. `init --upgrade` leaves files
+/// that start with it alone, so bump the format number whenever the template changes.
 pub const FORMAT_MARKER: &str = "# ledsync settings (format 2)";
 
 /// Whether settings text is already in the current format: its first line (after a
