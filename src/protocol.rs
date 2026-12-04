@@ -1,6 +1,7 @@
 //! Bytes on the wire for the Robobloq SyncLight strip (see PROTOCOL.md). Pure — no I/O.
 
 use crate::color::Rgb;
+use crate::error::Error;
 
 pub const VID: u16 = 0x1A86;
 pub const PID: u16 = 0xFE07;
@@ -30,7 +31,7 @@ pub enum Action {
 
 impl Action {
     /// The command byte on the wire.
-    pub fn code(self) -> u8 {
+    pub(crate) fn code(self) -> u8 {
         match self {
             Action::SyncScreen => 0x80,
             Action::ReadInfo => 0x82,
@@ -56,20 +57,20 @@ pub struct EffectNumber(u8);
 impl EffectNumber {
     pub const FIRST: EffectNumber = EffectNumber(1);
 
-    /// Effect index byte sent with SET_LED_EFFECT.
-    pub fn code(self) -> u8 {
+    /// Effect index byte sent with [`Action::SetLedEffect`].
+    pub(crate) fn code(self) -> u8 {
         self.0 - 1
     }
 }
 
 impl TryFrom<u8> for EffectNumber {
-    type Error = String;
+    type Error = Error;
 
-    fn try_from(n: u8) -> Result<Self, String> {
+    fn try_from(n: u8) -> Result<Self, Error> {
         if (1..=EFFECTS).contains(&n) {
             Ok(EffectNumber(n))
         } else {
-            Err(format!("effect number {n} must be 1–{EFFECTS}"))
+            Err(Error::new(format!("effect number {n} must be 1–{EFFECTS}")))
         }
     }
 }
@@ -91,8 +92,8 @@ pub enum EffectStyle {
 }
 
 impl EffectStyle {
-    /// Effect type byte sent with SET_LED_EFFECT.
-    pub fn code(self) -> u8 {
+    /// Effect type byte sent with [`Action::SetLedEffect`].
+    pub(crate) fn code(self) -> u8 {
         match self {
             EffectStyle::Animated => 2,
             EffectStyle::Music => 3,
@@ -315,8 +316,8 @@ mod tests {
 
     #[test]
     fn effect_numbers_are_one_to_seven_and_zero_based_on_the_wire() {
-        assert_eq!(EffectNumber::try_from(1).map(EffectNumber::code), Ok(0));
-        assert_eq!(EffectNumber::try_from(7).map(EffectNumber::code), Ok(6));
+        assert_eq!(EffectNumber::try_from(1).unwrap().code(), 0);
+        assert_eq!(EffectNumber::try_from(7).unwrap().code(), 6);
         assert!(EffectNumber::try_from(0).is_err());
         assert!(EffectNumber::try_from(8).is_err());
     }

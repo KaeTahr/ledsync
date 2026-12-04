@@ -8,11 +8,14 @@ use crate::error::{Context, Error, Result};
 use crate::layout::Layout;
 use crate::protocol::{EffectNumber, EffectStyle, BRIGHTNESS_RANGE};
 use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 pub const DEFAULT_PATH: &str = "ledsync.toml";
 /// Frame rates `fps` may be set to.
-pub const FPS_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
+const FPS_RANGE: RangeInclusive<u32> = 1..=60;
+/// Percentages `brightness` may be set to.
+const BRIGHTNESS_PERCENT: RangeInclusive<u8> = 1..=100;
 const TEMPLATE: &str = include_str!("config_template.toml");
 /// First words of a file written from the current template. `init --upgrade` leaves files
 /// that start with it alone, so bump the format number whenever the template changes.
@@ -76,7 +79,6 @@ pub struct Config {
 pub struct EffectConfig {
     #[serde(default = "defaults::style")]
     pub style: EffectStyle,
-    /// 1–7.
     #[serde(default = "defaults::number")]
     pub number: EffectNumber,
     /// 0 = slow … 100 = fast.
@@ -203,8 +205,9 @@ impl Config {
 
     /// Range and name checks, with messages that name the setting.
     pub fn validate(&self) -> Result<()> {
-        check((1..=100).contains(&self.brightness), || {
-            format!("brightness = {} must be 1–100", self.brightness)
+        check(BRIGHTNESS_PERCENT.contains(&self.brightness), || {
+            let (lo, hi) = (BRIGHTNESS_PERCENT.start(), BRIGHTNESS_PERCENT.end());
+            format!("brightness = {} must be {lo}–{hi}", self.brightness)
         })?;
         check(FPS_RANGE.contains(&self.fps), || {
             format!("fps = {} must be {}–{}", self.fps, FPS_RANGE.start(), FPS_RANGE.end())
@@ -226,8 +229,8 @@ impl Config {
     /// `brightness` (1–100 %) as the controller's 5–255 level.
     #[allow(clippy::cast_possible_truncation)] // at most (100·255 + 50) / 100 = 255
     pub fn controller_brightness(&self) -> u8 {
-        ((self.brightness.min(100) as u32 * 255 + 50) / 100).max(*BRIGHTNESS_RANGE.start() as u32)
-            as u8
+        let percent = u32::from(self.brightness.min(*BRIGHTNESS_PERCENT.end()));
+        ((percent * 255 + 50) / 100).max(u32::from(*BRIGHTNESS_RANGE.start())) as u8
     }
 
     /// The single colour for the preset / color / warm modes.
