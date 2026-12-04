@@ -219,6 +219,12 @@ src/
   commands/       one file per subcommand
 ```
 
+## Roadmap
+
+Next up: pause/resume with sleep and lock, self-healing after replug or wake, and gamma
+colour presets. After that: start at login, per-strip brightness and a tray icon, then
+Wayland capture. Details in [ROADMAP.md](ROADMAP.md).
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
