@@ -73,7 +73,7 @@ impl Synced {
     }
 
     fn tick(&mut self, config: &Config, filter: &ScreenFilter) {
-        if let Err(e) = self.capture.sample(&mut self.sampled) {
+        if let Err(e) = self.capture.sample(&mut self.sampled, None) {
             if self.capture_errors.ready() {
                 eprintln!("capture ({}): {e}", self.target.cfg.display);
                 self.capture_errors.wait();

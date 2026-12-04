@@ -29,8 +29,11 @@ pub trait Capture {
     fn size(&self) -> (u32, u32);
     /// Zones (one per LED) and the edge bands containing them, in monitor coordinates.
     fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>);
-    /// Fill `out` with one colour per zone. `Ok(false)` = no new frame; `out` is untouched.
-    fn sample(&mut self, out: &mut [Rgb]) -> Result<bool>;
+    /// A second set of zones/bands (movie-mode bar probes), read only when asked.
+    fn set_probes(&mut self, zones: Vec<Rect>, bands: Vec<Rect>);
+    /// Fill `out` with one colour per zone, and `probes` (if given) with one per probe
+    /// zone. `Ok(false)` = no new frame; nothing is written.
+    fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool>;
 }
 
 pub fn monitors() -> Result<Vec<Monitor>> {

@@ -76,11 +76,18 @@ pub fn open(display: &str) -> Result<Box<dyn Capture>> {
         dup: None,
         staging: None,
         size: (0, 0),
-        zones: Vec::new(),
-        bands: Vec::new(),
+        leds: Regions::default(),
+        probes: Regions::default(),
     };
     capture.duplication()?; // sets the real frame size
     Ok(Box::new(capture))
+}
+
+/// Zones and the bands that contain them — one set of regions read together.
+#[derive(Default)]
+struct Regions {
+    zones: Vec<Rect>,
+    bands: Vec<Rect>,
 }
 
 struct Dxgi {
@@ -92,8 +99,8 @@ struct Dxgi {
     staging: Option<ID3D11Texture2D>,
     /// Frame size as the duplication delivers it (not DPI-scaled desktop coordinates).
     size: (u32, u32),
-    zones: Vec<Rect>,
-    bands: Vec<Rect>,
+    leds: Regions,
+    probes: Regions,
 }
 
 impl Dxgi {
@@ -135,33 +142,52 @@ impl Dxgi {
         self.staging.clone().ok_or_else(|| Error::new("no staging texture"))
     }
 
-    /// Copy the bands of `frame` to the CPU and average each zone into `out`.
-    fn read_frame(&mut self, frame: &ID3D11Texture2D, out: &mut [Rgb]) -> Result<()> {
+    /// Copy `bands` of `frame` into the same places in `staging`.
+    fn copy_bands(&self, staging: &ID3D11Texture2D, frame: &ID3D11Texture2D, bands: &[Rect]) {
+        for b in bands {
+            let src = D3D11_BOX {
+                left: b.x,
+                top: b.y,
+                front: 0,
+                right: b.x + b.w,
+                bottom: b.y + b.h,
+                back: 1,
+            };
+            // SAFETY: both textures share format and size, and the box lies inside them.
+            unsafe {
+                self.ctx.CopySubresourceRegion(staging, 0, b.x, b.y, 0, frame, 0, Some(&src))
+            };
+        }
+    }
+
+    /// Copy the LED bands (and the probe bands, if asked) of `frame` to the CPU and
+    /// average each zone.
+    fn read_frame(
+        &mut self,
+        frame: &ID3D11Texture2D,
+        out: &mut [Rgb],
+        probes: Option<&mut [Rgb]>,
+    ) -> Result<()> {
         let staging = self.staging_for(frame)?;
+        self.copy_bands(&staging, frame, &self.leds.bands);
+        if probes.is_some() {
+            self.copy_bands(&staging, frame, &self.probes.bands);
+        }
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: both textures share format/size; the mapping is released before returning.
+        // SAFETY: the mapping covers RowPitch × height bytes and is released before returning.
         unsafe {
-            for b in &self.bands {
-                let src = D3D11_BOX {
-                    left: b.x,
-                    top: b.y,
-                    front: 0,
-                    right: b.x + b.w,
-                    bottom: b.y + b.h,
-                    back: 1,
-                };
-                self.ctx.CopySubresourceRegion(&staging, 0, b.x, b.y, 0, frame, 0, Some(&src));
-            }
             self.ctx
                 .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .context("map staging texture")?;
             let stride = mapped.RowPitch as usize;
-            let buf = std::slice::from_raw_parts(
-                mapped.pData as *const u8,
-                stride * self.size.1 as usize,
-            );
-            for (o, z) in out.iter_mut().zip(&self.zones) {
-                *o = average_bgrx(buf, stride, *z);
+            let len = stride * self.size.1 as usize;
+            let buf = std::slice::from_raw_parts(mapped.pData as *const u8, len);
+            let average = |out: &mut [Rgb], zones: &[Rect]| {
+                out.iter_mut().zip(zones).for_each(|(o, z)| *o = average_bgrx(buf, stride, *z));
+            };
+            average(out, &self.leds.zones);
+            if let Some(p) = probes {
+                average(p, &self.probes.zones);
             }
             self.ctx.Unmap(&staging, 0);
         }
@@ -175,11 +201,14 @@ impl Capture for Dxgi {
     }
 
     fn set_regions(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
-        self.zones = zones;
-        self.bands = bands;
+        self.leds = Regions { zones, bands };
     }
 
-    fn sample(&mut self, out: &mut [Rgb]) -> Result<bool> {
+    fn set_probes(&mut self, zones: Vec<Rect>, bands: Vec<Rect>) {
+        self.probes = Regions { zones, bands };
+    }
+
+    fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool> {
         let dup = self.duplication()?;
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
         let mut resource: Option<IDXGIResource> = None;
@@ -200,7 +229,7 @@ impl Capture for Dxgi {
             Some(r) if info.LastPresentTime != 0 => r
                 .cast::<ID3D11Texture2D>()
                 .context("frame texture")
-                .and_then(|tex| self.read_frame(&tex, out))
+                .and_then(|tex| self.read_frame(&tex, out, probes))
                 .map(|()| true),
             _ => Ok(false),
         };
