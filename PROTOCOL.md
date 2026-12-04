@@ -22,6 +22,15 @@ webpack modules 5786 / 51545 / 60895 / 72299 / 90337 / 51800).
 - Replies to these setting commands aren't needed; ledsync pauses ~60 ms after each, as
   SyncLight does.
 
+**Verified on Linux too** (same strips, raw `/dev/hidrawN`):
+- Each strip shows up as two hidraw nodes, one per USB interface. Interface 0 is the
+  vendor-defined one used here: 64-byte input and output reports, no report IDs.
+  Interface 1 is a keyboard-class HID interface and isn't used.
+- Writes are 65 bytes, with report number `0x00` first; the kernel strips it. Replies are
+  plain 64-byte reads.
+- After switching over from Windows, both strips have ignored the first readDeviceInfo
+  request. ledsync retries it.
+
 Not exercised: the 0x86 path for firmware ≤ 1.0.2.
 
 ## Device
