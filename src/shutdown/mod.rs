@@ -16,6 +16,8 @@ mod windows;
 use linux as platform;
 #[cfg(windows)]
 use windows as platform;
+#[cfg(windows)]
+pub use windows::END_SESSION_WINDOW_CLASS;
 
 static STOP: AtomicBool = AtomicBool::new(false);
 static DONE: AtomicBool = AtomicBool::new(false);

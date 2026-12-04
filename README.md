@@ -225,6 +225,7 @@ Untested:
 .\gate.ps1   or   ./gate.sh               # fmt + clippy (win & linux targets) + tests
 cargo run --example hw_probe -- info      # poke the controller one command at a time
 cargo run --example bars_probe            # what movie mode's bar probes see, row by row
+cargo run --example endsession_probe -- end   # fake a Windows shutdown while sync runs
 ```
 
 ```

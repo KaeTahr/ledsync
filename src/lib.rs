@@ -20,3 +20,7 @@ pub mod letterbox;
 pub mod protocol;
 pub mod session;
 pub(crate) mod shutdown;
+
+/// Class name of the hidden window that watches for shutdown and sign-out (for probes).
+#[cfg(windows)]
+pub use shutdown::END_SESSION_WINDOW_CLASS;
