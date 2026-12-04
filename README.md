@@ -87,6 +87,7 @@ brightness = 50           # 1-100 %
 preset = "orange"         # red orange yellow green cyan blue purple pink white
 color = [255, 120, 0]     # r, g, b
 warm = "soft"             # yellow | soft | amber
+movie = false             # sync: follow the picture inside letterbox/pillarbox bars
 
 [effect]
 style = "animated"        # or "music" (uses the controller's mic)
@@ -106,9 +107,17 @@ Notes:
   (SyncLight does the same dance).
 - Every LED is capped at r+g+b ≤ 255, because the strips run off USB power. SyncLight
   does this too. There's no switch for it.
+- `movie = true` finds the black bars of widescreen films (top/bottom) or 4:3 video
+  (sides) and lays the LEDs around the actual picture, so the edges don't go dark.
+  - Thin probe rows step in from each edge, five times a second.
+  - Bars only count when opposite sides agree, so subtitles, player controls or a dark
+    sky don't move anything.
+  - A fade to black keeps the current bars, and a change has to hold for 0.5 s.
+  - No frame averaging, unlike SyncLight's movie mode, so latency stays the same.
 - `ledsync init` generates the file for whatever's plugged in. Strips are matched by
   UUID, so the file survives reboots and OS changes. `ledsync init FILE --upgrade`
-  migrates an old file and keeps a `.bak`.
+  migrates an old file and keeps a numbered `.bak`. The installer does this for you when
+  the format changes.
 
 ## Usage
 
@@ -174,6 +183,8 @@ Verified on Windows 11 with 2 strips on firmware 1.9.4:
 - Music effects react to sound.
 - Warm stays the same hue down to 15 %.
 - A second instance is refused, and a config typo is reported.
+- Movie mode finds 2.39:1 letterbox and 4:3 pillarbox bars on a test page within about
+  0.6 s, follows switches between them, and holds steady on a dark desktop.
 
 Untested:
 
@@ -184,19 +195,22 @@ Untested:
 - yanking a strip mid-`run`
 - firmware ≤ 1.0.2
 - `smoothing > 0`
+- movie mode on real films (subtitles and player controls are only unit-tested)
 
 ## Hacking
 
 ```
 .\gate.ps1                                # fmt + clippy (win & linux targets) + tests
 cargo run --example hw_probe -- info      # poke the controller one command at a time
+cargo run --example bars_probe            # what movie mode's bar probes see, row by row
 ```
 
 ```
 src/
   protocol.rs     wire format, no I/O
   color.rs        filters, presets, warm, power cap
-  layout.rs       LED zones around the screen
+  layout.rs       LED zones around the screen (or the picture inside bars)
+  letterbox.rs    movie mode's bar detector
   config.rs       TOML + config_template.toml
   device/         HID: hidapi on Windows, raw hidraw on Linux
   capture/        DXGI / X11 edge sampling
