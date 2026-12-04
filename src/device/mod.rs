@@ -19,6 +19,8 @@ mod windows;
 use windows as backend;
 
 const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
+/// Tries for the info request before a strip counts as unreadable.
+const INFO_ATTEMPTS: u32 = 3;
 /// Pause between 0x86 commands on old firmware, as SyncLight does.
 const SECTION_GAP: Duration = Duration::from_millis(20);
 /// Pause after a setting command (effect, brightness, speed); SyncLight uses 20–80 ms.
@@ -59,9 +61,25 @@ impl Strip {
             wire: WireMap::default(),
             rx: [0; 64],
         };
-        s.info_reply = s.request(action::READ_INFO, &[]);
+        s.info_reply = s.read_info();
         s.info = s.info_reply.as_deref().ok().and_then(protocol::parse_info);
         Ok(s)
+    }
+
+    /// Ask for the info reply, retrying when none comes: after switching over from
+    /// Windows, both strips have ignored the first request.
+    fn read_info(&mut self) -> Result<Vec<u8>> {
+        let mut result = self.request(action::READ_INFO, &[]);
+        for attempt in 2..=INFO_ATTEMPTS {
+            if result.is_ok() {
+                break;
+            }
+            result = self.request(action::READ_INFO, &[]);
+            if result.is_ok() {
+                eprintln!("note: {} answered on attempt {attempt}", self.path);
+            }
+        }
+        result
     }
 
     pub fn path(&self) -> &str {
@@ -178,5 +196,56 @@ impl Strip {
         }
         let seen = other.map_or("nothing received".into(), |r| format!("last report {r:02x?}"));
         Err(Error::new(format!("no reply to command 0x{act:02x} (seq {seq}); {seen}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A strip that ignores its first `deaf` requests, then answers info requests.
+    struct Flaky {
+        deaf: usize,
+        reply: Option<[u8; 64]>,
+    }
+
+    impl HidIo for Flaky {
+        fn write_report(&mut self, r: &[u8; REPORT_LEN]) -> Result<()> {
+            if self.deaf > 0 {
+                self.deaf -= 1;
+                return Ok(());
+            }
+            // r[0] is the report number; the message starts after it. Echo the sequence id.
+            let mut reply = [0u8; 64];
+            reply[..5].copy_from_slice(&[b'R', b'B', 0x19, r[4], action::READ_INFO]);
+            self.reply = Some(reply);
+            Ok(())
+        }
+
+        fn read_report(&mut self, buf: &mut [u8; 64], _: Duration) -> Result<usize> {
+            Ok(self.reply.take().map_or(0, |r| {
+                *buf = r;
+                64
+            }))
+        }
+    }
+
+    fn strip(deaf: usize) -> Strip {
+        Strip {
+            io: Box::new(Flaky { deaf, reply: None }),
+            seq: Seq::default(),
+            path: "test".into(),
+            info: None,
+            info_reply: Ok(Vec::new()),
+            wire: WireMap::default(),
+            rx: [0; 64],
+        }
+    }
+
+    #[test]
+    fn info_retries_until_a_reply() {
+        assert!(strip(0).read_info().is_ok());
+        assert!(strip(2).read_info().is_ok());
+        assert!(strip(3).read_info().is_err());
     }
 }
