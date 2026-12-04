@@ -28,8 +28,8 @@ webpack modules 5786 / 51545 / 60895 / 72299 / 90337 / 51800).
   Interface 1 is a keyboard-class HID interface and isn't used.
 - Writes are 65 bytes, with report number `0x00` first; the kernel strips it. Replies are
   plain 64-byte reads.
-- After switching over from Windows, both strips have ignored the first readDeviceInfo
-  request. ledsync retries it.
+- Twice, on the first run after a boot, neither strip answered the first readDeviceInfo
+  request. Every later request was answered. The cause is unknown; ledsync retries it.
 
 Not exercised: the 0x86 path for firmware ≤ 1.0.2.
 

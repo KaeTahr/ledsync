@@ -85,5 +85,6 @@ echo 'To change mode: close the LED Sync window, edit settings, start LED Sync a
 if command -v xdg-mime >/dev/null && [[ -z $(xdg-mime query default application/toml) ]]; then
     echo
     echo 'No app is set to open .toml files, so "LED Sync settings" may open the wrong one.'
-    echo 'Pick an editor, e.g.:  xdg-mime default org.xfce.mousepad.desktop application/toml'
+    echo 'Pick an editor:  xdg-mime default <editor>.desktop application/toml'
+    echo '(Editors are listed in /usr/share/applications as <name>.desktop.)'
 fi

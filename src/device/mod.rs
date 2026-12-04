@@ -66,8 +66,8 @@ impl Strip {
         Ok(s)
     }
 
-    /// Ask for the info reply, retrying when none comes: after switching over from
-    /// Windows, both strips have ignored the first request.
+    /// Ask for the info reply, retrying when none comes: twice, on the first run after a
+    /// boot, neither strip answered the first request (cause unknown).
     fn read_info(&mut self) -> Result<Vec<u8>> {
         let mut result = self.request(action::READ_INFO, &[]);
         for attempt in 2..=INFO_ATTEMPTS {

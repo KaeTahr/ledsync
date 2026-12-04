@@ -199,9 +199,11 @@ Verified on Windows 11 with 2 strips on firmware 1.9.4:
 
 Verified on Debian 13 (X11, i3) with the same 2 strips:
 
-- Every command, and every mode through the app-menu launcher: sync, warm, `color`, all 9
-  presets, animated effects 1-7, a music effect, and an effect at full speed and 15 %
-  brightness that stays dim. `smoothing` fades as set.
+- Every command, and every mode via `ledsync start`: sync, warm, `color`, all 9 presets,
+  animated effects 1-7, and an effect at full speed and 15 % brightness that stays dim.
+  `smoothing` fades as set. A music effect ran, but its reaction to sound wasn't clearly
+  confirmed.
+- The app-menu launcher starts sync.
 - Closing the launcher's terminal blanks the LEDs, as do SIGTERM and SIGHUP. A second
   instance is refused, and a config typo keeps the window open with the error.
 - Capture through MIT-SHM, and through the GetImage fallback on a display without it.
