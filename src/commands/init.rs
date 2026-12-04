@@ -40,17 +40,85 @@ fn backup_name(path: &str) -> String {
 /// Rewrite `path` in the current commented format, keeping every setting and strip.
 /// Works without the strips connected. The old file is kept as a new numbered backup,
 /// so earlier backups are never overwritten. A file already in the current format is
-/// left as it is (the installers call this every time).
+/// checked but left as it is (the installers call this every time).
 pub fn upgrade(path: &str) -> Result<()> {
-    // Checked before loading, so a current file with a typo is left alone too.
-    if std::fs::read_to_string(path).is_ok_and(|text| config::is_current_format(&text)) {
+    let text = config::read(path)?;
+    let config = Config::parse(&text).context(path)?;
+    if config::is_current_format(&text) {
         println!("{path} is already in the current format; left as it is");
         return Ok(());
     }
-    let config = Config::load(path)?;
     let backup = backup_name(path);
     std::fs::copy(path, &backup).context(format!("backing up to {backup}"))?;
     config.save(path, true)?;
     println!("upgraded {path} (old version saved as {backup})");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// A config file in its own scratch directory, removed when dropped.
+    struct Scratch {
+        dir: std::path::PathBuf,
+        file: String,
+    }
+
+    impl Scratch {
+        fn new(name: &str, text: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("ledsync-upgrade-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("ledsync.toml").to_string_lossy().into_owned();
+            std::fs::write(&file, text).unwrap();
+            Scratch { dir, file }
+        }
+
+        fn text(&self) -> String {
+            std::fs::read_to_string(&self.file).unwrap()
+        }
+
+        fn has_backup(&self) -> bool {
+            Path::new(&format!("{}.bak", self.file)).exists()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn current() -> String {
+        Config::default().to_commented_toml().unwrap()
+    }
+
+    #[test]
+    fn a_current_file_is_left_as_it_is() {
+        let s = Scratch::new("current", &current());
+        upgrade(&s.file).unwrap();
+        assert_eq!(s.text(), current());
+        assert!(!s.has_backup());
+    }
+
+    #[test]
+    fn a_current_file_with_a_typo_is_reported_and_left_as_it_is() {
+        let broken = current().replace("fps = 30", "fps = 0");
+        let s = Scratch::new("typo", &broken);
+        let err = upgrade(&s.file).unwrap_err().to_string();
+        assert!(err.contains("fps = 0"), "{err}");
+        assert_eq!(s.text(), broken);
+        assert!(!s.has_backup());
+    }
+
+    #[test]
+    fn an_old_file_is_upgraded_with_a_backup() {
+        let s = Scratch::new("old", "fps = 25\n");
+        upgrade(&s.file).unwrap();
+        assert!(config::is_current_format(&s.text()));
+        assert!(s.text().contains("fps = 25"));
+        assert!(s.has_backup());
+    }
 }

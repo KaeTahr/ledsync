@@ -16,7 +16,7 @@ pub const FPS_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 const TEMPLATE: &str = include_str!("config_template.toml");
 /// First words of a file written from the current template. `init --upgrade` leaves files
 /// that start with it alone, so bump the format number whenever the template changes.
-pub const FORMAT_MARKER: &str = "# ledsync settings (format 2)";
+const FORMAT_MARKER: &str = "# ledsync settings (format 2)";
 
 /// Whether settings text is already in the current format: its first line (after a
 /// byte-order mark, which Windows editors may add) starts with [`FORMAT_MARKER`].
@@ -169,6 +169,16 @@ impl Default for Config {
     }
 }
 
+/// The text of the config file at `path`.
+pub fn read(path: impl AsRef<Path>) -> Result<String> {
+    let path = path.as_ref();
+    let shown = path.display();
+    if !path.exists() {
+        return Err(Error::new(format!("{shown} not found — run `ledsync init` to create it")));
+    }
+    std::fs::read_to_string(path).context(shown)
+}
+
 /// Fail with `msg` unless `ok`.
 fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<()> {
     if ok {
@@ -182,11 +192,7 @@ impl Config {
     /// Read and validate the config at `path`.
     pub fn load(path: impl AsRef<Path>) -> Result<Config> {
         let path = path.as_ref();
-        let shown = path.display();
-        if !path.exists() {
-            return Err(Error::new(format!("{shown} not found — run `ledsync init` to create it")));
-        }
-        Config::parse(&std::fs::read_to_string(path).context(&shown)?).context(shown)
+        Config::parse(&read(path)?).context(path.display())
     }
 
     pub fn parse(text: &str) -> Result<Config> {

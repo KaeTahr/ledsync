@@ -11,7 +11,8 @@ usage:
   ledsync run [FILE]           screen sync, whatever the mode
   ledsync list                 strips and monitors
   ledsync init [FILE]          write a starter config (default ledsync.toml)
-  ledsync init [FILE] --upgrade  bring an older config to the current format (keeps a .bak)
+  ledsync init [FILE] --upgrade  bring an older config to the current format (keeps a .bak);
+                               a current one is only checked
   ledsync fill R G B [N|all]   set strip N (from `list`) or all strips to one colour
   ledsync off                  turn all strips off
   ledsync test [FILE]          edge pattern: left red, top green, right blue, LED #1 white
