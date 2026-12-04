@@ -122,11 +122,14 @@ impl Synced {
         let Some(movie) = &mut self.movie else { return };
         let Some(bars) = movie.detector.update(&movie.samples, now) else { return };
         let (w, h) = self.size;
+        let percent = |px: u32, of: u32| (px * 100 + of / 2) / of.max(1); // rounded
         println!(
-            "{} bars: top/bottom {}%, left/right {}%",
+            "{} bars: top/bottom {} px ({}%), left/right {} px ({}%)",
             self.target.cfg.display,
-            bars.vertical * 100 / h.max(1),
-            bars.horizontal * 100 / w.max(1)
+            bars.vertical,
+            percent(bars.vertical, h),
+            bars.horizontal,
+            percent(bars.horizontal, w)
         );
         self.lay_out(bars.picture(w, h));
     }
