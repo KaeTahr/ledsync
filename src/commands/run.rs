@@ -8,7 +8,20 @@ use crate::error::Result;
 use crate::layout::Rect;
 use crate::letterbox::{self, Detector};
 use crate::session::{self, Configured};
+use std::fmt::Arguments;
+use std::io::Write;
 use std::time::{Duration, Instant};
+
+/// Print a status line while syncing. Write errors are ignored: once the terminal is gone
+/// (closed launcher, SIGHUP) `println!` would panic and abort before the LEDs go off.
+fn note(msg: Arguments) {
+    let _ = writeln!(std::io::stdout(), "{msg}");
+}
+
+/// Like [`note`], for problems (stderr).
+fn warn(msg: Arguments) {
+    let _ = writeln!(std::io::stderr(), "{msg}");
+}
 
 /// Resend unchanged frames this often so the strip never falls back to its own effect.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
@@ -86,7 +99,7 @@ impl Synced {
         self.lay_out(Rect::screen(w, h));
         let (name, display) = (self.target.cfg.name(), &self.target.cfg.display);
         let leds = self.target.cfg.layout().led_count();
-        println!("strip {name} ← monitor {display} ({w}x{h}, {leds} LEDs)");
+        note(format_args!("strip {name} ← monitor {display} ({w}x{h}, {leds} LEDs)"));
     }
 
     /// Put the LED zones around `area`: the whole screen, or the picture inside bars.
@@ -110,7 +123,7 @@ impl Synced {
             Ok(true) if probing => self.update_bars(now),
             Ok(_) => {}
             Err(e) if self.capture_errors.ready() => {
-                eprintln!("capture ({}): {e}", self.target.cfg.display);
+                warn(format_args!("capture ({}): {e}", self.target.cfg.display));
                 self.capture_errors.wait();
             }
             Err(_) => {}
@@ -123,14 +136,14 @@ impl Synced {
         let Some(bars) = movie.detector.update(&movie.samples, now) else { return };
         let (w, h) = self.size;
         let percent = |px: u32, of: u32| (px * 100 + of / 2) / of.max(1); // rounded
-        println!(
+        note(format_args!(
             "{} bars: top/bottom {} px ({}%), left/right {} px ({}%)",
             self.target.cfg.display,
             bars.vertical,
             percent(bars.vertical, h),
             bars.horizontal,
             percent(bars.horizontal, w)
-        );
+        ));
         self.lay_out(bars.picture(w, h));
     }
 
@@ -146,7 +159,7 @@ impl Synced {
             return;
         }
         if let Err(e) = self.target.strip.send_leds(&self.leds) {
-            eprintln!("strip {}: {e} — reconnecting", self.target.cfg.name());
+            warn(format_args!("strip {}: {e} — reconnecting", self.target.cfg.name()));
             match session::reconnect(config, &self.target.cfg) {
                 Some(strip) => self.target.strip = strip,
                 None => self.strip_errors.wait(),
