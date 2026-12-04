@@ -51,7 +51,8 @@ trait HidIo {
 
 /// A read timeout in whole milliseconds as the OS calls take it, capped at `i32::MAX`.
 fn timeout_ms(timeout: Duration) -> i32 {
-    i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX)
+    // Rounded up, so a wait under 1 ms doesn't turn into a busy poll; only zero stays zero.
+    i32::try_from(timeout.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
 }
 
 /// Device paths of every connected strip.
@@ -349,6 +350,16 @@ mod tests {
         let (s, writes) = Fake::silent_for(3).open(3);
         assert!(s.info_reply().is_err());
         assert_eq!(writes.get(), 3);
-        assert!(t0.elapsed() < Duration::from_millis(100), "took {:?}", t0.elapsed());
+        // Far below 3 × REPLY_TIMEOUT, with room for coarse OS sleeps (Windows ~15.6 ms).
+        assert!(t0.elapsed() < Duration::from_millis(400), "took {:?}", t0.elapsed());
+    }
+
+    #[test]
+    fn timeouts_round_up_to_whole_milliseconds() {
+        assert_eq!(timeout_ms(Duration::ZERO), 0);
+        assert_eq!(timeout_ms(Duration::from_nanos(1)), 1);
+        assert_eq!(timeout_ms(Duration::from_millis(1)), 1);
+        assert_eq!(timeout_ms(Duration::from_micros(1500)), 2);
+        assert_eq!(timeout_ms(Duration::MAX), i32::MAX);
     }
 }
