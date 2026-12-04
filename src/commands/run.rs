@@ -5,6 +5,7 @@ use crate::capture::{self, Capture};
 use crate::color::{Rgb, ScreenFilter, Smoother};
 use crate::config::Config;
 use crate::error::Result;
+use crate::layout::Rect;
 use crate::session::{self, Configured};
 use std::time::{Duration, Instant};
 
@@ -64,7 +65,8 @@ impl Synced {
     fn fit_to_monitor(&mut self) {
         let layout = self.target.cfg.layout();
         let (w, h) = self.capture.size();
-        self.capture.set_regions(layout.zones(w, h), layout.bands(w, h));
+        let screen = Rect::screen(w, h);
+        self.capture.set_regions(layout.zones(screen), layout.bands(screen));
         self.size = (w, h);
         let (name, display) = (self.target.cfg.name(), &self.target.cfg.display);
         println!("strip {name} ← monitor {display} ({w}x{h}, {} LEDs)", layout.led_count());
