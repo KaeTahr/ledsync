@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 const DURATION: Duration = Duration::from_secs(10);
 
 /// Fully saturated colour for a hue in [0, 1).
+#[allow(clippy::cast_possible_truncation)] // h·6 is in [0, 6); fract·255 in [0, 255)
 fn hue(h: f32) -> Rgb {
     let x = (h.rem_euclid(1.0) * 6.0) as u32;
     let f = ((h.rem_euclid(1.0) * 6.0).fract() * 255.0) as u8;

@@ -75,7 +75,7 @@ impl HidIo for HidRaw {
 
     fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize> {
         let mut pfd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+        let ms = super::timeout_ms(timeout);
         // SAFETY: `pfd` is a valid pollfd for the duration of the call.
         if unsafe { libc::poll(&mut pfd, 1, ms) } <= 0 {
             return Ok(0);

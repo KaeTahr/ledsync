@@ -69,6 +69,7 @@ impl Synced {
         let mut s = Synced {
             target,
             capture,
+            #[allow(clippy::cast_possible_truncation)] // 0–0.95; f32 is plenty
             smoother: Smoother::new(config.smoothing as f32, n),
             sampled: vec![Rgb::BLACK; n],
             leds: Vec::with_capacity(n),

@@ -212,6 +212,7 @@ impl Config {
     }
 
     /// `brightness` (1–100 %) as the controller's 5–255 level.
+    #[allow(clippy::cast_possible_truncation)] // at most (100·255 + 50) / 100 = 255
     pub fn controller_brightness(&self) -> u8 {
         ((self.brightness.min(100) as u32 * 255 + 50) / 100).max(*BRIGHTNESS_RANGE.start() as u32)
             as u8
@@ -306,6 +307,7 @@ impl StripConfig {
             right: self.right,
             bottom: self.bottom,
             reverse: self.reverse,
+            #[allow(clippy::cast_possible_truncation)] // a fraction; f32 is plenty
             depth: self.depth as f32,
         }
     }

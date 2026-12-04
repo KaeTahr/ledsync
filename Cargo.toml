@@ -4,6 +4,8 @@ version = "0.2.1"
 edition = "2021"
 description = "Lightweight screen sync for Robobloq SyncLight monitor LED strips (USB 1A86:FE07)"
 license = "GPL-3.0-or-later"
+# File::try_lock (the single-instance lock) needs 1.89.
+rust-version = "1.89"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -25,6 +27,10 @@ windows = { version = "0.58", features = [
 ctrlc = { version = "3", features = ["termination"] }
 libc = "0.2"
 x11rb = { version = "0.13", features = ["randr", "shm"] }
+
+[lints.clippy]
+# Numeric casts that could silently cut a value off: fix them, or allow with a reason.
+cast_possible_truncation = "warn"
 
 [profile.release]
 opt-level = 3

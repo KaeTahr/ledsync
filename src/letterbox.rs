@@ -54,7 +54,7 @@ impl Bars {
 pub fn probes(w: u32, h: u32) -> (Vec<Rect>, Vec<Rect>) {
     // [start, end) of the r-th 1 % step of `len`.
     let step = |len: u32, r: u32| (len * r / 100, (len * (r + 1) / 100).max(len * r / 100 + 1));
-    let mut zones = Vec::with_capacity((EDGES.len() as u32 * ROWS * CELLS) as usize);
+    let mut zones = Vec::with_capacity(EDGES.len() * (ROWS * CELLS) as usize);
     let mut bands = Vec::with_capacity(EDGES.len());
     for side in EDGES {
         let horizontal_edge = matches!(side, Edge::Top | Edge::Bottom);
@@ -101,7 +101,7 @@ fn row_is_picture(cells: &[Rgb]) -> bool {
 /// reach (all dark). One edge's samples: ROWS rows of CELLS cells, outermost first.
 fn picture_start(samples: &[Rgb]) -> Option<u32> {
     let rows: Vec<bool> = samples.chunks(CELLS as usize).map(row_is_picture).collect();
-    (0..ROWS as usize - 1).find(|&r| rows[r] && rows[r + 1]).map(|r| r as u32)
+    (0..ROWS - 1).find(|&r| rows[r as usize] && rows[r as usize + 1])
 }
 
 /// Both sides agree (within one row): the larger. Otherwise no decision.

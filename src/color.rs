@@ -70,6 +70,8 @@ impl Smoother {
             for (v, target) in s.iter_mut().zip(c.channels()) {
                 *v = *v * k + target as f32 * (1.0 - k);
             }
+            // Each value is a weighted mean of bytes, so it stays within 0–255.
+            #[allow(clippy::cast_possible_truncation)]
             out.push(Rgb::new(s[0].round() as u8, s[1].round() as u8, s[2].round() as u8));
         }
     }
@@ -114,6 +116,7 @@ pub(crate) fn power_cap(c: Rgb) -> Rgb {
     if sum <= 255 {
         return c;
     }
+    #[allow(clippy::cast_possible_truncation)] // v ≤ sum, so v·255/sum ≤ 255
     let scale = |v: u8| (v as u32 * 255 / sum) as u8;
     Rgb::new(scale(c.r), scale(c.g), scale(c.b))
 }
@@ -207,6 +210,7 @@ fn scale_saturation(c: Rgb, factor: f32) -> Rgb {
             p
         }
     };
+    #[allow(clippy::cast_possible_truncation)] // clamped to 0–255 first
     let to_u8 = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
     Rgb::new(
         to_u8(hue_to_rgb(h + 1.0 / 3.0)),

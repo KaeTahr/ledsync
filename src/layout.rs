@@ -69,6 +69,7 @@ impl Layout {
     }
 
     /// Sampling depth in pixels (horizontal, vertical) inside `area`.
+    #[allow(clippy::cast_possible_truncation)] // a fraction (≤ 0.5) of a u32 size
     fn depth_px(&self, area: Rect) -> (u32, u32) {
         let d = self.depth.clamp(0.01, 0.5);
         (((area.w as f32 * d) as u32).max(1), ((area.h as f32 * d) as u32).max(1))
@@ -128,6 +129,7 @@ impl Layout {
 
 /// Split `n` LEDs over left/top/right for a screen aspect ratio — SyncLight's
 /// formula: top = n·a/(a+2), the rest shared equally by the sides.
+#[allow(clippy::cast_possible_truncation)] // top ≤ n
 pub fn default_split(n: u32, aspect: f32) -> (u32, u32, u32) {
     let top = (n as f32 * aspect / (aspect + 2.0)).round() as u32;
     let side = n.saturating_sub(top) / 2;

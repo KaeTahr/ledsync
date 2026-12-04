@@ -141,21 +141,29 @@ fn finish(mut m: Vec<u8>) -> Vec<u8> {
 }
 
 /// Short "RB" command: `R B len seq action payload… checksum`.
+///
+/// # Panics
+///
+/// If the payload is longer than 249 bytes (the whole command must fit a one-byte length).
 pub fn command(seq: u8, action: Action, payload: &[u8]) -> Vec<u8> {
-    let len = 6 + payload.len();
-    assert!(len <= 255, "RB command too long");
-    let mut m = Vec::with_capacity(len);
-    m.extend_from_slice(&[b'R', b'B', len as u8, seq, action.code()]);
+    let len = u8::try_from(6 + payload.len()).expect("RB command too long");
+    let mut m = Vec::with_capacity(len.into());
+    m.extend_from_slice(&[b'R', b'B', len, seq, action.code()]);
     m.extend_from_slice(payload);
     finish(m)
 }
 
 /// Whole-strip frame (firmware > 1.0.2): `S C len16 seq 0x80 groups… checksum`.
+///
+/// # Panics
+///
+/// If the frame would be longer than a 16-bit length allows (over 13105 groups; a strip
+/// has at most [`MAX_LEDS`]).
 pub fn sync_frame(seq: u8, groups: &[Group]) -> Vec<u8> {
     let len = 7 + 5 * groups.len();
     let mut m = Vec::with_capacity(len);
     m.extend_from_slice(b"SC");
-    m.extend_from_slice(&(len as u16).to_be_bytes());
+    m.extend_from_slice(&u16::try_from(len).expect("sync frame too long").to_be_bytes());
     m.extend_from_slice(&[seq, Action::SyncScreen.code()]);
     push_groups(&mut m, groups);
     finish(m)
@@ -185,8 +193,8 @@ pub fn reports(msg: &[u8]) -> impl Iterator<Item = [u8; REPORT_LEN]> + '_ {
 /// Per-LED colours (strip order) → groups, merging runs of the same colour.
 pub fn groups_from_leds(leds: &[Rgb]) -> Vec<Group> {
     let mut out: Vec<Group> = Vec::new();
-    for (i, &color) in leds.iter().take(MAX_LEDS).enumerate() {
-        let idx = (i + 1) as u8;
+    // LED numbers are 1-based bytes, so at most MAX_LEDS (255) LEDs are sent.
+    for (idx, &color) in (1..=u8::MAX).zip(leds) {
         match out.last_mut() {
             Some(g) if g.color == color => g.last = idx,
             _ => out.push(Group { first: idx, last: idx, color }),
@@ -249,7 +257,7 @@ mod tests {
     #[test]
     fn command_layout() {
         let m = command(2, Action::ReadInfo, &[]);
-        let sum = (b'R' as u32 + b'B' as u32 + 6 + 2 + 0x82) as u8;
+        let sum = b'R'.wrapping_add(b'B').wrapping_add(6 + 2 + 0x82);
         assert_eq!(m, vec![b'R', b'B', 6, 2, 0x82, sum]);
     }
 

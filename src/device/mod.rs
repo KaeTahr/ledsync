@@ -49,6 +49,11 @@ trait HidIo {
     fn read_report(&mut self, buf: &mut InputReport, timeout: Duration) -> Result<usize>;
 }
 
+/// A read timeout in whole milliseconds as the OS calls take it, capped at `i32::MAX`.
+fn timeout_ms(timeout: Duration) -> i32 {
+    i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX)
+}
+
 /// Device paths of every connected strip.
 pub fn list_paths() -> Result<Vec<String>> {
     backend::list_paths()

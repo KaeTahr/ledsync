@@ -96,6 +96,17 @@ fn attach_to_server(conn: &RustConnection, id: libc::c_int) -> Result<shm::Seg> 
     Ok(seg)
 }
 
+/// A screen position as X11 takes it (16-bit): `origin + offset`.
+fn x11_pos(origin: i32, offset: u32) -> Result<i16> {
+    let pos = i64::from(origin) + i64::from(offset);
+    i16::try_from(pos).map_err(|_| Error::new(format!("position {pos} is beyond X11's range")))
+}
+
+/// A width or height as X11 takes it (16-bit).
+fn x11_len(len: u32) -> Result<u16> {
+    u16::try_from(len).map_err(|_| Error::new(format!("size {len} is beyond X11's range")))
+}
+
 /// One set of regions read together (the LED zones, or the movie-mode probes), with its
 /// own shared-memory buffers so changing one set never disturbs the other.
 struct BandSet {
@@ -149,11 +160,11 @@ impl BandSet {
     }
 
     /// Fetch every band (into its segment, or into `fallback` without SHM).
-    fn grab(&mut self, conn: &RustConnection, root: Window, origin: (i16, i16)) -> Result<()> {
+    fn grab(&mut self, conn: &RustConnection, root: Window, origin: (i32, i32)) -> Result<()> {
         self.fallback.clear();
         for (i, b) in self.regions.bands.iter().enumerate() {
-            let (x, y) = (origin.0 + b.x as i16, origin.1 + b.y as i16);
-            let (w, h) = (b.w as u16, b.h as u16);
+            let (x, y) = (x11_pos(origin.0, b.x)?, x11_pos(origin.1, b.y)?);
+            let (w, h) = (x11_len(b.w)?, x11_len(b.h)?);
             if self.shm {
                 let fmt = ImageFormat::Z_PIXMAP.into();
                 conn.shm_get_image(root, x, y, w, h, !0, fmt, self.segments[i].seg, 0)
@@ -218,7 +229,7 @@ impl Capture for X11 {
     }
 
     fn sample(&mut self, out: &mut [Rgb], probes: Option<&mut [Rgb]>) -> Result<bool> {
-        let origin = (self.monitor.x as i16, self.monitor.y as i16);
+        let origin = (self.monitor.x, self.monitor.y);
         self.leds.grab(&self.conn, self.root, origin)?;
         self.leds.average_into(out);
         if let Some(p) = probes {

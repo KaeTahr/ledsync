@@ -83,7 +83,9 @@ pub fn average_bgrx(buf: &[u8], stride: usize, r: Rect) -> Rgb {
     if n == 0 {
         return Rgb::BLACK;
     }
-    Rgb::new((sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8)
+    #[allow(clippy::cast_possible_truncation)] // the mean of byte values fits in a byte
+    let mean = |s: u32| (s / n) as u8;
+    Rgb::new(mean(sum[0]), mean(sum[1]), mean(sum[2]))
 }
 
 #[cfg(test)]

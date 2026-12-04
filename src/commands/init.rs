@@ -16,6 +16,7 @@ pub fn init(path: &str) -> Result<()> {
         let monitor = monitors.get(i).or(monitors.first());
         let aspect = monitor.map_or(16.0 / 9.0, |m| m.w as f32 / m.h as f32);
         let display = monitor.map_or_else(|| "primary".to_string(), |m| m.name.clone());
+        #[allow(clippy::cast_possible_truncation)] // a strip has at most MAX_LEDS (255)
         let split = default_split(strip.led_count() as u32, aspect);
         config.strips.push(StripConfig::new(strip.uuid().map(str::to_string), display, split));
     }
