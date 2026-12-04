@@ -119,8 +119,9 @@ Notes:
   - No frame averaging, unlike SyncLight's movie mode, so latency stays the same.
 - `ledsync init` generates the file for whatever's plugged in. Strips are matched by
   UUID, so the file survives reboots and OS changes. `ledsync init FILE --upgrade`
-  migrates an old file and keeps a numbered `.bak`. The installer does this for you when
-  the format changes.
+  migrates an old file and keeps a numbered `.bak`; a file already in the current format
+  is left as it is. The installer runs it every time, so it does this for you when the
+  format changes.
 
 ## Usage
 

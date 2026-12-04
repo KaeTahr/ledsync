@@ -2,7 +2,7 @@
 //! `--upgrade` rewrite an existing config in the current commented format.
 
 use crate::capture;
-use crate::config::{Config, StripConfig};
+use crate::config::{self, Config, StripConfig};
 use crate::error::{Context, Result};
 use crate::layout::default_split;
 use crate::session;
@@ -39,8 +39,14 @@ fn backup_name(path: &str) -> String {
 
 /// Rewrite `path` in the current commented format, keeping every setting and strip.
 /// Works without the strips connected. The old file is kept as a new numbered backup,
-/// so earlier backups are never overwritten.
+/// so earlier backups are never overwritten. A file already in the current format is
+/// left as it is (the installers call this every time).
 pub fn upgrade(path: &str) -> Result<()> {
+    // Checked before loading, so a current file with a typo is left alone too.
+    if std::fs::read_to_string(path).is_ok_and(|text| config::is_current_format(&text)) {
+        println!("{path} is already in the current format; left as it is");
+        return Ok(());
+    }
     let config = Config::load(path)?;
     let backup = backup_name(path);
     std::fs::copy(path, &backup).context(format!("backing up to {backup}"))?;

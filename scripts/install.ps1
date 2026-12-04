@@ -18,7 +18,13 @@ $config = Join-Path $dest 'ledsync.toml'
 $oldConfig = Join-Path $env:LOCALAPPDATA 'ledsync\ledsync.toml'   # earlier install location
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
-if (Get-Process ledsync -ErrorAction SilentlyContinue) {
+# Only this user's copy matters: another user's ledsync doesn't lock this install.
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$mine = Get-CimInstance Win32_Process -Filter "Name = 'ledsync.exe'" | Where-Object {
+    $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwner
+    "$($owner.Domain)\$($owner.User)" -eq $me
+}
+if ($mine) {
     Write-Host 'ledsync is running - close the LED Sync window first, then run this again.' -ForegroundColor Yellow
     exit 1
 }
@@ -48,18 +54,18 @@ if (-not (Test-Path $config)) {
         Copy-Item $seed $config
     } else {
         Push-Location $dest
-        & $exe init $config   # needs the strips connected and SyncLight closed
-        Pop-Location
-        if ($LASTEXITCODE -ne 0) { throw 'could not create a config' }
+        try {
+            & $exe init $config   # needs the strips connected and SyncLight closed
+            if ($LASTEXITCODE -ne 0) { throw 'could not create a config' }
+        } finally {
+            Pop-Location
+        }
     }
 }
 # Bring an older-format file up to the current commented format (adds new settings, keeps
-# your values, makes a numbered .bak). Files already in the current format are left alone.
-# Keep the marker in step with FORMAT_MARKER in src/config.rs.
-if (-not (Select-String -Path $config -Pattern '^# ledsync settings \(format 2\)' -Quiet)) {
-    & $exe init $config --upgrade
-    if ($LASTEXITCODE -ne 0) { throw "config problem in $config" }
-}
+# your values, makes a numbered .bak). The program itself leaves a current file alone.
+& $exe init $config --upgrade
+if ($LASTEXITCODE -ne 0) { throw "config problem in $config" }
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 $shell = New-Object -ComObject WScript.Shell

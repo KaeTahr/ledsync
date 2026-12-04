@@ -14,9 +14,14 @@ pub const DEFAULT_PATH: &str = "ledsync.toml";
 /// Frame rates `fps` may be set to.
 pub const FPS_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 const TEMPLATE: &str = include_str!("config_template.toml");
-/// First words of a file written from the current template; `install.ps1` upgrades files
-/// that don't start with it.
+/// First words of a file written from the current template.
 pub const FORMAT_MARKER: &str = "# ledsync settings (format 2)";
+
+/// Whether settings text is already in the current format: its first line (after a
+/// byte-order mark, which Windows editors may add) starts with [`FORMAT_MARKER`].
+pub fn is_current_format(text: &str) -> bool {
+    text.trim_start_matches('\u{feff}').starts_with(FORMAT_MARKER)
+}
 
 /// What the strips do when ledsync starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -388,6 +393,15 @@ mod tests {
         let text = c.to_commented_toml().unwrap();
         assert!(text.starts_with(FORMAT_MARKER));
         assert!(Config::parse(&text).unwrap().movie);
+    }
+
+    #[test]
+    fn current_format_is_recognised_by_its_first_line_even_after_a_bom() {
+        let current = Config::default().to_commented_toml().unwrap();
+        assert!(is_current_format(&current));
+        assert!(is_current_format(&format!("\u{feff}{current}")));
+        assert!(!is_current_format("# ledsync settings (format 1)\nfps = 30\n"));
+        assert!(!is_current_format(&format!("fps = 30\n{current}")));
     }
 
     #[test]

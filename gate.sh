@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Quality gate run before every commit: format, lint (Linux + Windows), test.
+# No `set -e`: each step's output is captured and its status checked by hand, so the
+# output is shown (filtered) before the gate stops.
 set -uo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 cd "$(dirname "$0")" || exit 1

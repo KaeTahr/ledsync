@@ -1,4 +1,5 @@
 # Quality gate run before every commit: format, lint (Windows + Linux), test.
+Set-StrictMode -Version Latest
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 Set-Location $PSScriptRoot
 # cargo writes progress to stderr; merge it as plain text so PowerShell doesn't treat it as errors.
