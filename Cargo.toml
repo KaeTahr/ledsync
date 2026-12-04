@@ -1,6 +1,6 @@
 [package]
 name = "ledsync"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Lightweight screen sync for Robobloq SyncLight monitor LED strips (USB 1A86:FE07)"
 license = "GPL-3.0-or-later"
