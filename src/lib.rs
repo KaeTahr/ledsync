@@ -10,6 +10,7 @@ pub mod config;
 pub mod device;
 pub mod error;
 pub mod layout;
+pub mod letterbox;
 pub mod protocol;
 pub mod session;
 pub mod shutdown;
