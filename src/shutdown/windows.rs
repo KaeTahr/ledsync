@@ -6,7 +6,7 @@
 //! process's top-level windows instead. So ledsync keeps one hidden top-level window
 //! (message-only windows don't get those broadcasts) on its own thread.
 
-use super::{DONE, STOP};
+use super::{request_stop, DONE};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::core::{HSTRING, PCWSTR};
@@ -30,7 +30,7 @@ const GRACE: Duration = Duration::from_millis(4500);
 /// Ask the command loop to stop, then hold off Windows until the LEDs are off (or
 /// [`GRACE`] runs out): once a handler returns, Windows may end the process at any time.
 fn stop_and_wait_for_cleanup() {
-    STOP.store(true, Ordering::SeqCst);
+    request_stop();
     wait_until(&DONE, GRACE);
 }
 
@@ -51,7 +51,7 @@ unsafe extern "system" fn handler(event: u32) -> BOOL {
         stop_and_wait_for_cleanup();
     } else {
         // Ctrl+C / Ctrl+Break: the process keeps running, so no need to wait.
-        STOP.store(true, Ordering::SeqCst);
+        request_stop();
     }
     true.into()
 }
@@ -98,7 +98,7 @@ unsafe extern "system" fn window_proc(
         }
         EndSession::Ignore => LRESULT(0),
         EndSession::Stop => {
-            STOP.store(true, Ordering::SeqCst);
+            request_stop();
             LRESULT(0)
         }
         // SAFETY: forwarding the window procedure's own arguments unchanged.
@@ -125,7 +125,7 @@ fn run_end_session_window() -> windows::core::Result<()> {
     // A top-level window (no parent, not HWND_MESSAGE) that is never shown; dwExStyle 0
     // as Microsoft's SetConsoleCtrlHandler notes suggest.
     // SAFETY: the class was registered above; all pointers are valid for the call.
-    let _hwnd = unsafe {
+    unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             PCWSTR(class.as_ptr()),
@@ -156,13 +156,16 @@ pub fn install() {
     if let Err(e) = unsafe { SetConsoleCtrlHandler(Some(handler), true) } {
         eprintln!("warning: can't watch for the window closing: {e}");
     }
-    let spawned = std::thread::Builder::new().name("end-session".into()).spawn(|| {
+    let warn = |e: &dyn std::fmt::Display| {
+        eprintln!("warning: can't watch for shutdown or sign-out: {e}");
+    };
+    let spawned = std::thread::Builder::new().name("end-session".into()).spawn(move || {
         if let Err(e) = run_end_session_window() {
-            eprintln!("warning: can't watch for shutdown or sign-out: {e}");
+            warn(&e);
         }
     });
     if let Err(e) = spawned {
-        eprintln!("warning: can't watch for shutdown or sign-out: {e}");
+        warn(&e);
     }
 }
 

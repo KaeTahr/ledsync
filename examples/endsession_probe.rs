@@ -26,8 +26,7 @@ fn main() {
     };
     let send = |msg, wparam| {
         // SAFETY: `hwnd` was just found; these messages carry plain integers.
-        let reply = unsafe { SendMessageW(hwnd, msg, WPARAM(wparam), LPARAM(0)) };
-        reply.0
+        unsafe { SendMessageW(hwnd, msg, WPARAM(wparam), LPARAM(0)) }.0
     };
     match cmd.as_str() {
         "cancel" => {
